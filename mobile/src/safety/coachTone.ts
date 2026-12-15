@@ -14,4 +14,4 @@
  */
 export type CoachTone = 'warm' | 'minimal';
 
-export const COACH_TONE: CoachTone = 'warm';
+export const COACH_TONE: CoachTone = 'minimal';
