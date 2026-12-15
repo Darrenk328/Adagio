@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Base Info.plist for the "Adagio Watch Connection Watch App" target.
+	     The target uses GENERATE_INFOPLIST_FILE=YES, so Xcode merges its
+	     INFOPLIST_KEY_* build settings on top of this file. This file exists
+	     only for keys Xcode has no INFOPLIST_KEY_ equivalent for.
+
+	     Deliberately NOT inside the target's synchronized source folder:
+	     Xcode auto-adds files there to Copy Bundle Resources, and an
+	     Info.plist there collides with the generated one. -->
+
+	<!-- Required for an HKWorkoutSession to survive the app leaving the
+	     foreground — which on a Watch happens the instant the wrist drops.
+	     Without it watchOS ends the session immediately; on the phone that
+	     surfaced as the mirrored session arriving and then going straight
+	     to "Not tracking". -->
+	<!-- The Watch records the run's GPS route into the saved workout
+	     (HKWorkoutRouteBuilder in WorkoutMirroringManager). -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Adagio records your running route during a workout so it appears with the workout in Fitness and Health.</string>
+
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>workout-processing</string>
+	</array>
+
+	<!-- Pulse Mode vibrates during the workout with the wrist down. Apple:
+	     "If your app plays audio or provides haptic feedback during the
+	     workout session, you must also add the Audio background mode."
+	     (Running workout sessions, HealthKit docs.) -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+</dict>
+</plist>

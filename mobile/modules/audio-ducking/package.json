@@ -1,0 +1,7 @@
+{
+  "name": "audio-ducking",
+  "version": "0.1.0",
+  "description": "Local Expo module: configures the app's AVAudioSession so voice cues duck other apps' music",
+  "main": "index.ts",
+  "license": "MIT"
+}

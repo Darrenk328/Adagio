@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<!--
+  Adagio's Connect IQ Watch App — reads live running cadence and
+  transmits it to the Adagio iOS app over Bluetooth.
+
+  App id below is the app's permanent identity on the Connect IQ Store:
+  every store update must keep this id AND be signed with the same
+  developer key (garmin-watch/keys/, backed up outside the repo). The
+  iOS-side native module's IQApp uuid must match this exact value
+  (reformatted as a dashed NSUUID string) — see
+  mobile/modules/garmin-cadence/ios/src/GarminCadenceModule.swift.
+-->
+<iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
+    <iq:application
+        id="61CF7009427E4C2C9E43020A19CE0E79"
+        type="watch-app"
+        name="@Strings.AppName"
+        entry="AdagioApp"
+        launcherIcon="@Drawables.LauncherIcon"
+        minApiLevel="3.2.0">
+        <iq:products>
+            <iq:product id="fr55"/>
+            <iq:product id="fr165"/>
+            <iq:product id="fr165m"/>
+            <iq:product id="fr255"/>
+            <iq:product id="fr255m"/>
+            <iq:product id="fr255s"/>
+            <iq:product id="fr255sm"/>
+            <iq:product id="fr265"/>
+            <iq:product id="fr265s"/>
+            <iq:product id="fr57042mm"/>
+            <iq:product id="fr57047mm"/>
+            <iq:product id="fr955"/>
+            <iq:product id="fr965"/>
+            <iq:product id="fr970"/>
+            <iq:product id="fenix7"/>
+            <iq:product id="fenix7s"/>
+            <iq:product id="fenix7x"/>
+            <iq:product id="fenix7pro"/>
+            <iq:product id="fenix843mm"/>
+            <iq:product id="fenix847mm"/>
+            <iq:product id="fenix8solar47mm"/>
+            <iq:product id="fenixe"/>
+            <iq:product id="epix2pro47mm"/>
+            <iq:product id="venu3"/>
+            <iq:product id="venu3s"/>
+            <iq:product id="venu441mm"/>
+            <iq:product id="venu445mm"/>
+            <iq:product id="vivoactive5"/>
+            <iq:product id="vivoactive6"/>
+            <iq:product id="venux1"/>
+        </iq:products>
+        <iq:permissions>
+            <iq:uses-permission id="Fit"/>
+            <iq:uses-permission id="Positioning"/>
+            <iq:uses-permission id="Communications"/>
+        </iq:permissions>
+        <iq:languages>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+    </iq:application>
+</iq:manifest>

@@ -1,0 +1,7 @@
+{
+  "name": "pulse-feedback",
+  "version": "0.1.0",
+  "description": "Local Expo module: Pulse Mode vibration patterns, metronome, lock-screen cue notifications and keep-screen-on",
+  "main": "index.ts",
+  "license": "MIT"
+}

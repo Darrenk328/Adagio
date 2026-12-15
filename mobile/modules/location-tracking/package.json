@@ -1,0 +1,7 @@
+{
+  "name": "location-tracking",
+  "version": "0.1.0",
+  "description": "Local Expo module: GPS route and distance tracking for a run, including with the phone locked",
+  "main": "index.ts",
+  "license": "MIT"
+}

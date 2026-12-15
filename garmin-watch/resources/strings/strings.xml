@@ -1,0 +1,13 @@
+<strings>
+    <string id="AppName">Adagio</string>
+    <string id="EndRunTitle">End run</string>
+    <string id="Save">Save</string>
+    <string id="Discard">Discard</string>
+    <string id="Resume">Resume</string>
+    <string id="WaitingForGps">Waiting for GPS</string>
+    <string id="SpeedUp">SPEED UP</string>
+    <string id="SlowDown">SLOW DOWN</string>
+    <string id="OnTarget">ON TARGET</string>
+    <string id="NewInterval">NEW INTERVAL</string>
+    <string id="VibrationOff">Vibration is off</string>
+</strings>

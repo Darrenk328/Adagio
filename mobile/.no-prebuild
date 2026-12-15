@@ -1,0 +1,13 @@
+
+  ✋ `expo prebuild` is disabled in this repo (with or without --clean).
+
+  It would regenerate mobile/ios/ and DELETE the Apple Watch target
+  ("Adagio Watch Connection Watch App"), which no config plugin generates.
+  --clean is worse: it deletes all of mobile/ios/ before anything else runs.
+
+  Edit mobile/ios/ directly in Xcode instead. If ios/ was already damaged:
+      git checkout -- mobile/ios && git clean -fd mobile/ios
+      cd mobile/ios && pod install
+
+  See CLAUDE.md -> "Never run".
+

@@ -1,0 +1,45 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Env
+.env
+.env.local
+
+# Expo / React Native
+mobile/.expo/
+mobile/.expo-shared/
+mobile/dist/
+mobile/web-build/
+# mobile/ios/ IS committed: it holds the hand-built Apple Watch target
+# (not reproducible by expo prebuild). mobile/ios/.gitignore keeps Pods/,
+# build/ and per-user Xcode state out.
+mobile/android/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Backend
+backend/dist/
+backend/*.sqlite
+backend/data/
+
+# Garmin Connect IQ watch app (separate language/toolchain — see garmin-watch/README.md)
+garmin-watch/bin/
+# Developer signing key — losing this blocks future updates to the
+# published app. Not committed regardless.
+garmin-watch/keys/
+
+# Editors
+.vscode/
+.idea/
+# Compiled asset tool
+garmin-watch/store-assets/tools/.build/

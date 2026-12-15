@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Adagio",
+    "slug": "adagio",
+    "scheme": "adagio",
+    "version": "1.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "bundleIdentifier": "com.darrenkapturski.Adagio",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSAppleMusicUsageDescription": "Adagio uses Apple Music to match songs to your running cadence."
+      }
+    },
+    "android": {
+      "package": "com.adagio.app"
+    },
+    "plugins": [
+      "./plugins/withNoPrebuild.js",
+      "./plugins/withGarminCadence.js",
+      "./plugins/withSpotifyRemote.js"
+    ]
+  }
+}

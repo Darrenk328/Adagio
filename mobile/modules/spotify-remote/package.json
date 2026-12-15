@@ -1,0 +1,7 @@
+{
+  "name": "spotify-remote",
+  "version": "0.1.0",
+  "description": "Local Expo module: wakes the Spotify app and starts playback via Spotify's iOS SDK (App Remote)",
+  "main": "index.ts",
+  "license": "MIT"
+}
