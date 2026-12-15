@@ -11,4 +11,4 @@
  */
 export type HomeLayout = 'tiles' | 'today';
 
-export const HOME_LAYOUT: HomeLayout = 'tiles';
+export const HOME_LAYOUT: HomeLayout = 'today';
