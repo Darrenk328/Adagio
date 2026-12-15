@@ -7,6 +7,11 @@ import Toybox.WatchUi;
 // Under a minute: discard quietly and exit — it was an accidental open or a
 // quick look. Either way the phone is told, so its workout ends too. Otherwise: the standard Save / Discard / Resume menu, so a
 // run is never saved or thrown away without the runner choosing.
+//
+// Menu (hold UP, or hold BACK on Venu 3 / vivoactive 5) in the first minute
+// offers Pool swim. Watches with no menu button use touch-and-hold. Neither
+// did anything before, and START, Back and taps are untouched, so a runner
+// who does what they did before sees no change.
 class AdagioDelegate extends WatchUi.BehaviorDelegate {
 
     function initialize() {
@@ -24,6 +29,26 @@ class AdagioDelegate extends WatchUi.BehaviorDelegate {
         menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.Discard) as String, null, :discard, null));
         menu.addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.Resume) as String, null, :resume, null));
         WatchUi.pushView(menu, new AdagioEndMenuDelegate(), WatchUi.SLIDE_UP);
+        return true;
+    }
+
+    function onMenu() as Boolean {
+        return offerSwim();
+    }
+
+    function onHold(clickEvent as WatchUi.ClickEvent) as Boolean {
+        return !AdagioSwim.hasMenuButton() && offerSwim();
+    }
+
+    // Opens the Pool swim menu when a swim can be chosen (see
+    // AdagioApp.swimOfferable); otherwise does nothing, as before.
+    private function offerSwim() as Boolean {
+        var app = Application.getApp() as AdagioApp;
+        if (!app.swimOfferable()) {
+            return false;
+        }
+        AdagioSwim.load();
+        WatchUi.pushView(AdagioSwimMenu.build(), new AdagioSwimMenuDelegate(), WatchUi.SLIDE_UP);
         return true;
     }
 }

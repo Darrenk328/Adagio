@@ -64,6 +64,8 @@ export type UploadPayload = {
   samples: { t: number; cadence: number }[];
   name: string;
   description: string;
+  /** 'bike' uploads a ride (cadence in RPM); default is a run. */
+  sport?: 'run' | 'bike';
 };
 
 export async function startStravaUpload(accessToken: string, payload: UploadPayload): Promise<UploadResult> {

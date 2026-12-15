@@ -14,6 +14,7 @@ const SOURCE_LABEL: Record<Exclude<CadenceSource, 'none'>, string> = {
   garmin: 'Garmin',
   healthkit: 'iPhone (HealthKit)',
   appleWatch: 'Apple Watch',
+  bleSensor: 'Bluetooth sensor',
 };
 
 // Only 'ready' means cadence is actually flowing — everything else is

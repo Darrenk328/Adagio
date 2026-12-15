@@ -1,0 +1,7 @@
+{
+  "name": "ble-sensors",
+  "version": "0.1.0",
+  "description": "Local Expo module: Bluetooth cadence sensors (running footpods, bike crank sensors, heart-rate straps) over CoreBluetooth",
+  "main": "index.ts",
+  "license": "MIT"
+}

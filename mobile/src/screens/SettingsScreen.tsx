@@ -1,18 +1,27 @@
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
+import type { MainTabParamList } from '../navigation/MainTabs';
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, Linking, Alert, ScrollView, ActivityIndicator, Image, useWindowDimensions } from 'react-native';
 import AppSwitch from '../components/AppSwitch';
+import MoveSettingsSection from '../activity/ui/MoveSettingsSection';
+import SensorsPanel from '../sensors/SensorsPanel';
+import { LinkRow } from '../components/ui';
+import { card, space, type } from '../theme/design';
+import BikeSettingsSection from '../sport/BikeSettingsSection';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, fixed } from '../theme/colors';
 import { SINGLE_LINE_TITLE, TITLE_MAX_SCALE } from '../theme/useTextSize';
 import { useAuth } from '../auth/AuthContext';
-import { useSettings } from '../settings/SettingsContext';
+import { HR_CEILING_RANGE, useSettings } from '../settings/SettingsContext';
 import { useLiveCadence } from '../cadence/LiveCadenceContext';
 import { useStrava } from '../strava/StravaContext';
 import PulseModeSection from '../pulse/PulseModeSection';
 import { FEATURES } from '../featureFlags';
 import { CONNECT_IQ_STORE_URL } from '../config';
 import KeyboardDoneBar from '../components/KeyboardDoneBar';
+import AccountSheet from '../account/AccountSheet';
+import { useAccount } from '../account';
 
 const GETSONGBPM_URL = 'https://getsongbpm.com';
 
@@ -36,7 +45,7 @@ const STATUS_LABEL: Record<string, string> = {
   unavailable: 'Requires iOS 26 or later',
 };
 
-export default function SettingsScreen() {
+export default function SettingsScreen({ navigation }: BottomTabScreenProps<MainTabParamList, 'Settings'>) {
   // Very large text (about 160%+): stack each label above its value so long
   // words like "Connected" never break mid-word in a narrow right column.
   const { fontScale } = useWindowDimensions();
@@ -44,7 +53,7 @@ export default function SettingsScreen() {
   const { musicSource, logout } = useAuth();
   const serviceName = musicSource === 'appleMusic' ? 'Apple Music' : 'Spotify';
   const musicFree = musicSource === 'none';
-  const { defaultTolerance, setDefaultTolerance, cadenceSource, setCadenceSource } = useSettings();
+  const { defaultTolerance, setDefaultTolerance, cadenceSource, setCadenceSource, smartCoaching, setSmartCoaching, heartRateCeiling, setHeartRateCeiling } = useSettings();
   const {
     connectionStatus,
     deviceName,
@@ -84,6 +93,15 @@ export default function SettingsScreen() {
   const watchStatusIsGood = connectionStatus === 'ready' || (watchStatus?.paired && watchStatus?.appInstalled);
   const [toleranceInput, setToleranceInput] = useState(String(defaultTolerance));
 
+  const [ceilingInput, setCeilingInput] = useState(heartRateCeiling != null ? String(heartRateCeiling) : '');
+  const handleCeilingBlur = () => {
+    const value = Math.round(Number(ceilingInput));
+    if (ceilingInput.trim() === '') return void setHeartRateCeiling(null);
+    if (value >= HR_CEILING_RANGE.min && value <= HR_CEILING_RANGE.max) return void setHeartRateCeiling(value);
+    // Not a believable ceiling: put back what was saved.
+    setCeilingInput(heartRateCeiling != null ? String(heartRateCeiling) : '');
+    Alert.alert('Heart-rate ceiling', `Enter a number between ${HR_CEILING_RANGE.min} and ${HR_CEILING_RANGE.max}, or leave it empty.`);
+  };
   const handleToleranceBlur = () => {
     const value = Number(toleranceInput);
     if (value > 0) {
@@ -114,6 +132,9 @@ export default function SettingsScreen() {
     }
   };
 
+  const account = useAccount();
+  const [accountOpen, setAccountOpen] = useState(false);
+
   const handleLogout = () => {
     Alert.alert(`Log out of ${serviceName}?`, undefined, [
       { text: 'Cancel', style: 'cancel' },
@@ -124,15 +145,29 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
-      <Text style={styles.header} {...SINGLE_LINE_TITLE}>Settings</Text>
+      <Text accessibilityRole="header" style={styles.header} {...SINGLE_LINE_TITLE}>Settings</Text>
+      <View style={styles.guideRow}>
+        <LinkRow icon="book-outline" title="How to use Adagio" detail="Set-up checklist and how a workout works" onPress={() => navigation.navigate('Guide')} />
+        {account.backendConfigured && (
+          <LinkRow
+            icon="person-circle-outline"
+            title="Account"
+            detail={account.status === 'signedIn' ? account.user?.email ?? 'Signed in' : 'Not signed in. Adagio works without one.'}
+            onPress={() => setAccountOpen(true)}
+          />
+        )}
+      </View>
+      <AccountSheet visible={accountOpen} onClose={() => setAccountOpen(false)} />
+
+      <MoveSettingsSection />
 
       {musicFree ? (
         <>
-          <Text style={styles.sectionLabel}>Music</Text>
+          <Text accessibilityRole="header" style={styles.sectionLabel}>Music</Text>
           <View style={styles.card}>
             <View style={[styles.row, stacked && styles.rowStacked]}>
               <Text style={styles.rowLabel}>Status</Text>
-              <Text style={[styles.rowValue, stacked && styles.rowValueStacked]}>Running without music</Text>
+              <Text style={[styles.rowValue, stacked && styles.rowValueStacked]}>Companion mode (any music app, or none)</Text>
             </View>
             {/* Back to the Login screen, where Spotify / Apple Music live. */}
             <Pressable accessibilityRole="button" style={styles.logoutButton} onPress={() => void logout()}>
@@ -149,7 +184,7 @@ export default function SettingsScreen() {
         </>
       ) : (
         <>
-          <Text style={styles.sectionLabel}>{serviceName} account</Text>
+          <Text accessibilityRole="header" style={styles.sectionLabel}>{serviceName} account</Text>
           <View style={styles.card}>
             <View style={[styles.row, stacked && styles.rowStacked]}>
               <Text style={styles.rowLabel}>Status</Text>
@@ -162,7 +197,7 @@ export default function SettingsScreen() {
         </>
       )}
 
-      <Text style={styles.sectionLabel}>Matching</Text>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>Matching</Text>
       <View style={styles.card}>
         <Text style={styles.rowLabel}>Default tolerance (+/-)</Text>
         <TextInput inputAccessoryViewID="settings-done" accessibilityLabel="Default tolerance, plus or minus"
@@ -175,7 +210,36 @@ export default function SettingsScreen() {
         <Text style={styles.hint}>Used to pre-fill the tolerance field when setting up a workout.</Text>
       </View>
 
-      <Text style={styles.sectionLabel}>Cadence source</Text>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>Coaching</Text>
+      <View style={styles.card}>
+        <View style={styles.coachRow}>
+          <Text style={[styles.rowLabel, styles.coachLabel]} accessibilityElementsHidden importantForAccessibility="no">Smarter cues</Text>
+          <AppSwitch value={smartCoaching} onValueChange={(v) => void setSmartCoaching(v)} accessibilityLabel="Smarter cues" />
+        </View>
+        <Text style={styles.hint}>
+          No cues in the first minute, and each cue at most twice until you are back in range. Off: a cue every 25 seconds while you are off target.
+        </Text>
+        {smartCoaching && (
+          <>
+            <Text style={[styles.rowLabel, styles.coachGap]} accessibilityElementsHidden importantForAccessibility="no">Heart-rate ceiling (bpm)</Text>
+            <TextInput inputAccessoryViewID="settings-done" accessibilityLabel="Heart-rate ceiling, beats per minute. Leave empty for none."
+              style={styles.input}
+              value={ceilingInput}
+              onChangeText={setCeilingInput}
+              onBlur={handleCeilingBlur}
+              keyboardType="number-pad"
+              maxLength={3}
+              placeholder="None"
+              placeholderTextColor={colors.textMuted}
+            />
+            <Text style={styles.hint}>
+              Optional. With a Bluetooth heart-rate strap paired below, Adagio says “ease off” when you go above this, and holds back “speed up” cues until you are under it. Pick a number you are comfortable with: this is not medical advice.
+            </Text>
+          </>
+        )}
+      </View>
+
+      <Text accessibilityRole="header" style={styles.sectionLabel}>Cadence source</Text>
       <View style={styles.card}>
         <View style={styles.cadenceToggle}>
           <Pressable accessibilityRole="button"
@@ -218,16 +282,30 @@ export default function SettingsScreen() {
               Apple Watch
             </Text>
           </Pressable>
+          <Pressable accessibilityRole="button"
+            style={[styles.cadenceOption, styles.cadenceOptionFull, cadenceSource === 'bleSensor' && styles.cadenceOptionActive]}
+            accessibilityState={{ selected: cadenceSource === 'bleSensor' }}
+            onPress={() => setCadenceSource('bleSensor')}
+          >
+            <Text style={[styles.cadenceOptionText, cadenceSource === 'bleSensor' && styles.cadenceOptionTextActive]}>
+              Bluetooth sensor
+            </Text>
+          </Pressable>
         </View>
         <Text style={styles.hint}>
           {cadenceSource === 'healthkit'
             ? // Deliberately not calling this "Apple Watch" — it's cadence estimated
               // from the iPhone's own sensors via HealthKit, not real Watch telemetry.
               'Estimates your cadence from the iPhone’s own motion sensors during a workout. Requires iOS 26+ and a granted HealthKit permission below.'
-            : cadenceSource === 'appleWatch'
+            : cadenceSource === 'bleSensor'
+              ? 'Reads live cadence straight from a Bluetooth footpod, whatever watch you wear (COROS, Polar, Suunto, none). Also bike crank sensors.'
+              : cadenceSource === 'appleWatch'
               ? 'Reads real live cadence from a paired Apple Watch. Starting a workout here launches Adagio on your Watch automatically; you can also start it from the Watch itself.'
               : 'When set to Garmin Watch, live cadence from a paired watch drives in-workout coaching cues when your pace drifts from the target.'}
         </Text>
+
+        {cadenceSource === 'bleSensor' && <SensorsPanel />}
+        {cadenceSource === 'bleSensor' && FEATURES.cycling && <BikeSettingsSection />}
 
         {cadenceSource === 'garmin' && (
           <View style={styles.garminStatus}>
@@ -406,7 +484,7 @@ function StravaSection() {
 
   return (
     <>
-      <Text style={styles.sectionLabel}>Strava (limited beta)</Text>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>Strava (limited beta)</Text>
       <View style={styles.card}>
         {isLoading ? (
           <ActivityIndicator color={colors.textMuted} />
@@ -470,24 +548,14 @@ function StravaSection() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  scrollContent: { padding: 24, paddingBottom: 48 },
-  header: { fontSize: 28, fontWeight: '700', color: colors.text, marginBottom: 24 },
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textMuted,
-    marginBottom: 8,
-    marginTop: 16,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    padding: 16,
-  },
+  scrollContent: { padding: space.lg, paddingBottom: 48 },
+  header: { ...type.display, marginBottom: space.md },
+  sectionLabel: { ...type.overline, marginBottom: space.sm, marginTop: space.xl },
+  card: { ...card },
+  coachRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  coachLabel: { flex: 1 },
+  coachGap: { marginTop: space.lg },
+  guideRow: { marginBottom: space.xs, gap: space.sm },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
   // rowLabel keeps its natural width (device names are short); rowValue
   // takes the rest and wraps instead of overflowing off-screen — status
@@ -520,6 +588,7 @@ const styles = StyleSheet.create({
   storeButton: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginVertical: 10 },
   testerBuild: { fontSize: 12, color: colors.textMuted, textAlign: 'center', marginTop: 24 },
   input: {
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,

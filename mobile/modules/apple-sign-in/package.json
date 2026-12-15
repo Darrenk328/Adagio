@@ -1,0 +1,7 @@
+{
+  "name": "apple-sign-in",
+  "version": "0.1.0",
+  "description": "Local Expo module: Sign in with Apple (AuthenticationServices), for Adagio accounts",
+  "main": "index.ts",
+  "license": "MIT"
+}

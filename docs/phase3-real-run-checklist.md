@@ -397,3 +397,139 @@ before Session B happens.
 Screenshots of summaries help, especially **Readings** counts and maps, and the Strava
 activity page (title, description, cadence, device). I'll fix what fails, then write the
 App Review notes and demo-video script from what passed.
+
+---
+
+## Version 1.2 checks (added by the overnight build, 2026-11-16; branch `release/1.2`)
+
+Nothing below could be checked in the simulator: it has no Taptic Engine, no Watch link and no music.
+
+| # | Check | How to tell |
+|---|---|---|
+| B1 | **iPhone beat is steady** | Pulse Mode on, Metronome Continuous, no watch, screen on, 170 spm, 5 minutes: taps feel even, with no stutter when the screen is busy (scroll Settings while it runs). |
+| B2 | **No drift** | Same, 30 minutes next to any metronome app at the same BPM: still together at the end. |
+| B3 | **Beat follows the music** | Apple Music run with the metronome on: the pill says "with the music"; taps stay with the song for a whole track instead of sliding. Turn the setting off: taps go back to the exact target. |
+| B4 | **Tap to the beat** | During B3, tap the pill, tap along 6–8 times: "Synced", and the taps land on the song's beat. |
+| B5 | **Timing nudge** | Slide to +100 and −100 ms: the beat clearly moves later / earlier. Find the value that feels right with your headphones and report it. |
+| B6 | **Metronome sound (beta)** | Turn it on: a soft tick on each beat, in time with the vibration; music keeps playing (Apple Music in Adagio, and Spotify or YouTube Music in the background); it carries on with the phone locked; a spoken cue doesn't kill it. Try wired, speaker and Bluetooth. |
+| B7 | **Tempo change mid-run** | Interval run 160 → 180: the beat changes at a beat with no double tap or gap. |
+| B8 | **Apple Watch beat** | Continuous on the Watch: steady; no stutter every few seconds (it used to restart whenever the phone re-sent the target). |
+| B9 | **Watch follows the phone** | Apple Music run with an Apple Watch: Watch taps keep time with the song; Tap to the beat on the phone moves the Watch's taps within about 5 s; the nudge moves them too. Note how far off they feel before nudging (that is the clock difference). |
+| B10 | **Garmin beat** | Forerunner 55, Continuous, 170 spm, 30 minutes next to a metronome app: still together at the end (it used to run slow). Recorded cadence is not disturbed. |
+| B11 | **Indicator** | "Metronome on · 170" on the run screen and Now Playing; "Guide beats" for a few seconds after a speed up / slow down cue; VoiceOver reads it. |
+| B12 | **Back from the background** | Lock the phone for a minute and unlock: the taps resume without a burst. |
+
+| # | Check (VoiceOver on, version 1.2) | How to tell |
+|---|---|---|
+| A1 | **Headings** | Rotor set to Headings: swipe down jumps Settings section to section (Music, Matching, Cadence source, Pulse Mode, Strava), and through the Guide and summary. |
+| A2 | **Escape** | Two-finger Z closes the Pulse walkthrough and the Beat timing sheet. |
+| A3 | **Magic Tap** | Two-finger double-tap on the run screen and Now Playing pauses, again resumes. |
+| A4 | **No double speech** | Pulse Mode off (spoken cues) with VoiceOver on: each cue is spoken once, by VoiceOver. |
+| A5 | **Read status** | Run screen: focus the elapsed time, double-tap: hears elapsed, cadence against target, distance. |
+| A6 | **New controls** | The "Metronome on" pill, Tap pad, Timing nudge slider (swipe up/down changes it by 5 ms) and cadence hero all read sensibly. Summary map reads as one item. |
+
+---
+
+## Version 1.3 checks (added by the overnight build, 2026-11-17; branch `release/1.3`)
+
+| # | Check | How to tell |
+|---|---|---|
+| L1 | **Import songs** | Home › My music files › Add songs from Files: pick MP3 and M4A files (try one from iCloud Drive). They appear, "Finding the beat…" turns into a BPM within a few seconds. An Apple Music download is refused cleanly. |
+| L2 | **Tempo is right** | For 5 songs whose BPM you know (or tap along with a metronome app): the BPM shown is right, or exactly half/double. Fix one by tapping it and typing a tempo. |
+| L3 | **Plays at your cadence** | Start run at 170: the song's beat matches a metronome app at 170 (or 85). No chipmunk pitch. Skip works. Lock screen shows the song; headphone pause/next work; a phone call pauses it; unplugging headphones pauses it. |
+| L4 | **Beat on the music** | With Pulse Mode › Metronome › Continuous: the vibration lands on the song's beats from the first beat, for the whole song, without tapping anything. (Bluetooth headphones: note how far off it feels.) |
+| L5 | **Spoken cue** | Pulse Mode off: a "pick up the pace" cue lowers the music, speaks, and the music comes back. |
+| F1 | **Footfall sync, music** | My music files › Footfall sync on, phone in a pocket: within about 10 s the card says "locked to your steps" and beats land on your feet. Speed changes aren't audible as lurches. Stop running: it lets go within 2 s. Try an armband (expected to be worse). |
+| F2 | **Footfall sync, beat** | Companion run, Pulse Mode › Continuous + Footfall sync: the vibration drifts onto your steps and stays. |
+| F3 | **Battery** | A 30-minute run with footfall sync on vs. off: compare battery used. |
+| S1 | **Pair a footpod** | Settings › Cadence source › Bluetooth sensor › Search: the pod appears, Connect works, live spm shows. A pod already connected to its own app fails with the "one connection" message. |
+| S2 | **Run with the pod** | A 20-minute run, phone locked in a pocket: cadence and cues the whole way. Walk out of range and back: it reconnects by itself. |
+| S3 | **COROS treadmill** | (If you can borrow a COROS watch) Indoor Run › Virtual Run: does it appear as a sensor and send cadence? |
+| K1 | **Bike mode** | With a crank sensor: Workout › Cycling, target 85 rpm: live RPM, "Spin faster" / "Ease off" cues, no cues while coasting to a stop. |
+| W1 | **Structured workout** | Home › Workouts › Cadence Builder › Start: each step is spoken as it starts, the bar fills, targets change with the steps. Edit a copy, save, force-quit, reopen: it's still there. |
+| P1 | **Paste import** | (Needs the backend deployed and Apple Music connected) Home › Import a playlist › Paste 10 songs: most are found, tempos shown, "Use these songs", then start at a cadence and they play. |
+| P2 | **YouTube import** | (Needs `YOUTUBE_API_KEY` on the server) Paste a public YouTube Music playlist link: match report, YouTube branding and Terms link shown. A private link gives a clear message. |
+| C1 | **Companion mode** | Start YouTube Music or Spotify, then a Companion run: cues duck the music briefly, the metronome sound (if on) mixes in, the music keeps playing with the phone locked. |
+
+---
+
+## Version 2.0 checks (added by the overnight build, 2026-11-17; branch `release/2.0`)
+
+| # | Check | How to tell |
+|---|---|---|
+| N1 | **New look** | Home, Plan, History, Settings and the first-run intro in light and dark mode, and at the largest text size: nothing cut off, tab labels readable. |
+| N2 | **Plan** | Plan › Find a plan › 5K › Start today: the week shows, "Start" runs today's session, walk breaks have no cadence cues, and after the run the session is ticked. Force-quit and reopen: the plan is still there. Check the Today card changes after midnight. |
+| N3 | **Distance steps** | A workout with a "400 m" step: the step ends when the distance is covered (GPS or watch distance), not by the clock. |
+| N4 | **Analysis** | After a real run: the summary's cadence chart and time-in-zone look right against what you remember. History › Trends after several runs. |
+| N5 | **Smart cues** | A 20-minute run drifting off target on purpose: nothing in the first minute, each cue at most twice, "back on target" when you return. Compare with Settings › Coaching › Smarter cues off. |
+| N6 | **Heart-rate ceiling** | With a Bluetooth strap paired and a ceiling set: "ease off" when you go above it, no "speed up" cues while above. |
+| N7 | **Bike** | A ride with a crank sensor: no cues while coasting, the five cycling workouts start, and the ride uploads to Strava as a Ride (needs the backend deployed). |
+| N8 | **Accounts (demo)** | Development build with `EXPO_PUBLIC_DEMO_ACCOUNTS=1`: Welcome, sign up, sign out, delete account, "Continue without an account", all with VoiceOver and at the largest text size. Runs stay on the phone after sign-out and delete. |
+| N9 | **Sign in with Apple** | (After the account holder enables the capability and an account service exists) the Apple sheet appears, cancel is quiet, sign-in completes. |
+| N10 | **Footfall sync v2** | As F1/F2, plus: changing pace, a walk break, and stopping at a kerb. Does it let go and re-lock cleanly? |
+
+---
+
+## Version 2.0 "Move Your Way" checks (added 2026-12-13; branch `release/2.0-move`)
+
+None of these have been done on a real device. The simulator has no step counting, no motion sensor, no haptics, no pool and no bike.
+
+### Needs a device (iPhone, Apple Watch or Garmin)
+
+| # | Check | How to tell |
+|---|---|---|
+| M1 | **First-run introduction** | Fresh install: six steps, the pitch reads in full, Skip works on every step, "Simple" makes the next steps larger. Updating from 1.x also shows it once. |
+| M2 | **Measure my rhythm** | Move › Walking › Measure my rhythm, phone in a pocket (and again with an Apple Watch, and a Garmin): after 2 minutes the number looks like your real steps a minute. Stop early: it still gives a number or says why not. |
+| M3 | **Tap in time** | Cadence source None: Measure my rhythm › Tap in time while walking. The number is close to the watch's. |
+| M4 | **A 10-minute walk** | No cue in the first 90 seconds. Walk too fast on purpose: "Nice and easy. Slow down a little." once, and not again for about 50 seconds. Back in range: "Great rhythm." The voice is slow and clear. |
+| M5 | **Ceiling** | Set "Never coach me above" just over your rhythm, add a nudge of 5: the target on screen never goes past the ceiling, and no "quicker" cue asks for more. |
+| M6 | **Planned time** | At 10 minutes Adagio says the time is up, and the walk carries on until you tap Stop. |
+| M7 | **Stop always saves** | Stop after 1 minute: the walk is in History. Force-quit mid-walk: note what happens (the run screen's behaviour is the same engine). |
+| M8 | **Feel the beat** | Walking with "Feel the beat": taps on the watch or phone at your rhythm, no sound, phone locked. |
+| M9 | **Music matched to a walk** | Apple Music playlist with a target near 100: songs are found (half or double time), and cues duck the music. |
+| M10 | **My files on a walk** | "My music files" from a walk: each song plays at exactly your steps a minute. |
+| M11 | **Simple view** | Settings › Simple view: Home is three buttons; a walk can be started, paused and stopped with VoiceOver on and at the largest text size. Buttons are easy to hit. |
+| M12 | **Recovery** | The tick box is needed once. "Feeling unwell? Stop now" ends the session at once, shows the message, and the session is saved. No "quicker" cue ever. |
+| M13 | **Share with my care team** | The preview matches History; Share opens the share sheet; the spreadsheet file opens in Numbers. Nothing is sent before you pick where. |
+| M14 | **Strength tempo** | Sit to stand, 3-1-1: the taps and words land on the seconds, the rest is counted in "3, 2, 1", Pause holds the count, Stop saves. With the phone on silent the taps still come. |
+| M15 | **Gentle plans** | Follow "Gentle start": three walks tick it off; the "add 2 minutes?" question appears only then; "Stay the same" keeps it; next week uses the answer. |
+| M16 | **Heart-rate limit, gentle** | With a strap and a limit set: "Let's ease off and slow down." when above it. |
+| M17 | **Mood check-in (development build only)** | `EXPO_PUBLIC_ENABLE_MOOD=1`, switch on in Settings: the question is optional before and after; "Low" shows the support line and the 988 link opens. Confirm it is absent from a release build. |
+
+### Needs a bike
+
+| # | Check | How to tell |
+|---|---|---|
+| B1 | **Gentle ride, pedal sensor** | Move › Cycling › Gentle, indoors: target near 60, gentle cues, no cues while coasting. |
+| B2 | **Phone-on-leg estimate** | No sensor, "Estimate my pedal speed with this iPhone", phone in a snug thigh pocket, indoor bike: compare the number with a real sensor or a 15-second count at 50, 60, 70 and 90. Note how long it takes to settle and whether it ever shows a number while you are still. Try a loose pocket. |
+| B3 | **Estimate outdoors** | The same on the road: is it usable at all, or should it be offered indoors only? |
+| B4 | **Indoor has no GPS** | An indoor ride asks for no location and saves no route; an outdoor ride saves one. |
+| B5 | **Standard ride from Move** | Cycling › Standard: the original ride summary appears and the ride can go to Strava. |
+
+### Needs a pool
+
+| # | Check | How to tell |
+|---|---|---|
+| W1 | **Apple Watch swim** | Open Adagio on the Watch › Swim, 25 m pool: Water Lock comes on, lengths and strokes are counted, the wrist taps at the stroke rhythm you chose. Compare lengths and strokes with a count by eye for 8 lengths. |
+| W2 | **Taps under water** | Can you feel the stroke taps while swimming? At which rhythms? |
+| W3 | **Rest timer** | Stop at the wall: the rest count starts by itself and the taps stop; pushing off starts them again. |
+| W4 | **Swim reaches the phone** | Save on the Watch with the phone in the locker: the swim appears in Adagio (Move › Swimming and History) once the phone is near, once only, with the right start time. |
+| W5 | **Garmin swim** | The same on a Garmin (which models offer Swim, and which count strokes, is in `docs/overnight/2.0-move/notes/garmin-swim.md`). |
+| W6 | **Garmin swim reaches the phone** | The swim summary message arrives on the iPhone. The simulator cannot check this (it can only fake a phone through Android). |
+| W7 | **Swim playlist** | With your own files imported: the list for your stroke rhythm sounds right in the water on waterproof headphones. |
+| W8 | **Open water** | (Apple Watch) distance looks right against a known course. Never test alone. |
+| W9 | **Garmin: what it counts** | (Adds to W5.) On the Garmin, lengths are marked by pressing BACK and strokes are not measured. Check: the "Swim?" line shows in the first minute and opens the Pool swim menu (hold MENU, hold BACK, or hold the screen, depending on the watch); BACK marks a length once (not twice on a double press); the wrist taps can be felt and told apart (stroke beat, length, last length, rest, push off). |
+| W10 | **Garmin: what the watch reports** | After a swim, the second summary page ("WATCH DATA") shows whether the watch filled in its own distance, cadence and SWOLF. Write down what it shows, and how the saved swim looks in Garmin Connect. |
+| W11 | **Garmin: runners see no change** | Open Adagio on the Garmin for a run as before: nothing different except the dim "Swim?" line in the first minute. |
+
+### Added after the 2.0 simulator pass (13 December 2026)
+
+| # | Check | How to tell |
+|---|---|---|
+| M18 | **"Feeling unwell? Stop now" on a phone** | Move › Recovery › Start session, then the red button: the session ends at once with no question, the screen says what to do, "I’m okay. Close" opens a summary that says "Your session is saved. Rest for as long as you need." (no "Well done"), and the session is in History. With VoiceOver on, the message is read out. |
+| M19 | **Largest text on a real phone** | Settings › Accessibility › Larger Text at the top setting: Home shows the first activity without scrolling, a walk shows the number with Pause and Stop both fully readable, the strength count scrolls and nothing hides under the buttons. Repeat with Simple view on: all three Home buttons fit. |
+| M20 | **Text size changed during a session** | Change the text size from Control Centre in the middle of a walk: the time cards redraw correctly (in the simulator they once came back empty before a fix). |
+| M21 | **Voice loudness by ear** | Settings › Voice loudness: Quiet, Medium and Full sound clearly different with music playing, and the music still dips while Adagio speaks. |
+| B6 | **A ride starts on Gentle** | On a fresh install, Move › Cycling opens with Gentle ticked. Choose Standard, leave and come back: Standard is still ticked. |
+| W12 | **Apple Watch pool list** | The 13 pool checks in `docs/overnight/2.0-move/notes/watch-swim.md`, starting with whether the 8-second "resting" gap is right for real stroke readings. |
+| M22 | **Running is unchanged** | Do one ordinary run the way you did on 1.x (Move › Running, same playlist and watch): the screens, the cues, the summary and Strava all behave as before. |

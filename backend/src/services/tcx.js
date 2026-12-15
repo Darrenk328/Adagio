@@ -61,7 +61,11 @@ function cadenceAt(samples, offsetSec) {
  * @param {Array<{t:number, cadence:number}>} [run.samples]  steps/min over time
  * @returns {string} TCX XML
  */
-export function buildTcx({ startedAtMs, durationSec, points, samples = [] }) {
+export function buildTcx({ startedAtMs, durationSec, points, samples = [], sport = 'run' }) {
+  // A ride: Sport="Biking", and cadence is crank turns per minute in the
+  // plain <Cadence> element. A run: steps per minute, written the TCX way
+  // as <RunCadence> for one foot (half).
+  const ride = sport === 'bike';
   const sortedSamples = samples
     .filter((s) => Number.isFinite(s.t) && Number.isFinite(s.cadence) && s.cadence > 0)
     .sort((a, b) => a.t - b.t);
@@ -77,7 +81,8 @@ export function buildTcx({ startedAtMs, durationSec, points, samples = [] }) {
       `            <Position><LatitudeDegrees>${num(lat, 6)}</LatitudeDegrees><LongitudeDegrees>${num(lon, 6)}</LongitudeDegrees></Position>`,
       alt != null ? `            <AltitudeMeters>${num(alt, 1)}</AltitudeMeters>` : null,
       `            <DistanceMeters>${num(cumulative, 1)}</DistanceMeters>`,
-      spm != null
+      spm != null && ride ? `            <Cadence>${Math.min(254, Math.round(spm))}</Cadence>` : null,
+      spm != null && !ride
         ? `            <Extensions><ns3:TPX><ns3:RunCadence>${Math.round(spm / 2)}</ns3:RunCadence></ns3:TPX></Extensions>`
         : null,
       '          </Trackpoint>',
@@ -92,7 +97,7 @@ export function buildTcx({ startedAtMs, durationSec, points, samples = [] }) {
   xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Activities>
-    <Activity Sport="Running">
+    <Activity Sport="${ride ? 'Biking' : 'Running'}">
       <Id>${start}</Id>
       <Lap StartTime="${start}">
         <TotalTimeSeconds>${Math.round(durationSec)}</TotalTimeSeconds>

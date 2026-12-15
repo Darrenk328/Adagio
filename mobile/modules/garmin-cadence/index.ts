@@ -137,3 +137,23 @@ export function addWatchEventListener(listener: (event: WatchEvent) => void): Su
 export function addCadenceListener(listener: (event: CadenceEvent) => void): Subscription {
   return emitter.addListener('onCadenceReceived', listener);
 }
+
+/**
+ * A pool swim finished on the Garmin (2.0). Numbers as the watch sent
+ * them; null where it had none. `startedAtSec` is seconds since 1970 and
+ * identifies the swim.
+ */
+export type GarminSwimSummary = {
+  startedAtSec: number | null;
+  durationSec: number | null;
+  poolLengthMeters: number | null;
+  laps: number | null;
+  distanceMeters: number | null;
+  strokes: number | null;
+  avgStrokesPerMin: number | null;
+  targetStrokesPerMin: number | null;
+};
+
+export function addSwimSummaryListener(listener: (summary: GarminSwimSummary) => void): Subscription {
+  return emitter.addListener('onSwimSummary', listener);
+}

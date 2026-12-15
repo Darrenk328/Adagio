@@ -3,7 +3,9 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject private var manager = WorkoutMirroringManager.shared
     @ObservedObject private var pulse = PulseHaptics.shared
+    @ObservedObject private var swim = SwimWorkoutManager.shared
     @State private var showTryCues = false
+    @State private var showSwimSetup = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // MARK: Pulse Mode colour state (never flashes; always with arrow + word)
@@ -60,7 +62,54 @@ struct ContentView: View {
         return abs(d) <= 15 ? .green : .red
     }
 
+    /// A swim runs on the Watch alone and takes over the whole screen while
+    /// it lasts; otherwise this is the running screen it always was.
     var body: some View {
+        Group {
+            switch swim.phase {
+            case .idle, .starting:
+                runScreen
+            case .running, .paused, .ending:
+                SwimActiveView()
+            case .summary:
+                SwimSummaryView()
+            }
+        }
+        .sheet(isPresented: $showSwimSetup) {
+            SwimSetupView()
+            #if DEBUG
+                .modifier(SwimDemoTextSize())
+            #endif
+        }
+        .onChange(of: swim.phase) { _, phase in
+            // The swim has started: put the start screen away.
+            if phase != .idle && phase != .starting { showSwimSetup = false }
+            #if DEBUG
+            // Simulator only: `-AdagioSwimDebugEndAfter <seconds>` ends a real
+            // swim that many seconds after it starts running (one picked up
+            // again after a relaunch included). The simulator turns Water
+            // Lock on but offers no way to hold the Digital Crown, so End
+            // can't be tapped there.
+            let endAfter = UserDefaults.standard.double(forKey: "AdagioSwimDebugEndAfter")
+            if phase == .running, endAfter > 0 {
+                Task {
+                    try? await Task.sleep(nanoseconds: UInt64(endAfter * 1_000_000_000))
+                    await swim.end()
+                }
+            }
+            #endif
+        }
+        #if DEBUG
+        .modifier(SwimDemoTextSize())
+        .onAppear {
+            // Simulator only: `-AdagioSwimDemo <screen>` (see SwimWorkoutManager.showDemo).
+            guard let demo = SwimWorkoutManager.demoScreen else { return }
+            if demo == "setup" { showSwimSetup = true } else { swim.showDemo(demo) }
+        }
+        #endif
+    }
+
+    private var runScreen: some View {
         ScrollView {
             VStack(spacing: 6) {
                 if showZone {
@@ -146,6 +195,17 @@ struct ContentView: View {
                 .tint(manager.isActive ? .red : .green)
                 .padding(.top, 4)
 
+                // Swimming is started here, on the Watch: the phone can't
+                // come to the pool. Not offered while a run is being tracked
+                // (one workout session at a time).
+                Button {
+                    showSwimSetup = true
+                } label: {
+                    Label("Swim", systemImage: "figure.pool.swim")
+                }
+                .tint(.cyan)
+                .disabled(manager.isActive)
+
                 // Pulse Mode practice: feel each cue right here.
                 Button("Try cues") { showTryCues = true }
                     .font(.footnote)
@@ -153,11 +213,19 @@ struct ContentView: View {
             }
             .padding(.horizontal, 4)
         }
+        #if DEBUG
+        // Simulator screenshots only: `-AdagioSwimDemo main -AdagioSwimDemoScroll bottom`.
+        .defaultScrollAnchor(SwimWorkoutManager.demoScroll == "bottom" ? .bottom : nil)
+        #endif
         .background {
             if showZone { PulseZoneStyle.color(pulse.zone).opacity(0.3).ignoresSafeArea() }
         }
         .sheet(isPresented: $showTryCues) { TryCuesView() }
         .task {
+            #if DEBUG
+            // A demo launch must not be covered by the Health access sheet.
+            if SwimWorkoutManager.demoScreen != nil { return }
+            #endif
             await manager.requestAuthorization()
         }
     }
@@ -244,6 +312,10 @@ struct TryCuesView: View {
         ("onTarget", "Back on target", "Success tap"),
         ("segment", "New interval", "Start tap"),
         ("beat", "Metronome beat", "Light click"),
+        // Swim rest timer (SwimWorkoutManager).
+        ("rest", "Swim: rest", "One falling tap"),
+        ("pushOff", "Swim: push off", "Two firm taps"),
+        ("lastLap", "Swim: last lap", "One strong tap"),
     ]
 
     var body: some View {

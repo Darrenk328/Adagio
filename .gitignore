@@ -31,6 +31,8 @@ mobile/android/
 backend/dist/
 backend/*.sqlite
 backend/data/
+# Local-only account store used when ACCOUNT_STORE=file (never commit: holds test accounts)
+.account-dev-data/
 
 # Garmin Connect IQ watch app (separate language/toolchain — see garmin-watch/README.md)
 garmin-watch/bin/
@@ -43,3 +45,6 @@ garmin-watch/keys/
 .idea/
 # Compiled asset tool
 garmin-watch/store-assets/tools/.build/
+
+# SwiftPM build output (swift test in mobile/modules/adagio-core/ios)
+mobile/modules/*/ios/.build/

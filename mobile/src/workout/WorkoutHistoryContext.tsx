@@ -1,6 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import * as FileSystem from 'expo-file-system';
 import type { WorkoutSummaryParams } from '../navigation/WorkoutStack';
+import { buildDemoHistory, DEMO_HISTORY } from './demoHistory';
+import { backfillRunSyncOnce } from '../sync/runSync';
+import { migrateActivityField } from '../activity/activity';
 
 /** Where this workout stands with Strava (absent = never attempted). */
 export type StravaUploadState = {
@@ -27,7 +30,8 @@ type WorkoutHistoryState = {
   /** Newest first. */
   workouts: WorkoutRecord[];
   isLoading: boolean;
-  addWorkout: (summary: WorkoutSummaryParams) => Promise<WorkoutRecord>;
+  /** `endedAt`: for a session that finished earlier (a swim sent later by the watch). Default: now. */
+  addWorkout: (summary: WorkoutSummaryParams, options?: { endedAt?: number }) => Promise<WorkoutRecord>;
   removeWorkout: (id: string) => Promise<void>;
   /** Shallow-merge fields into a saved workout (e.g. its Strava state). */
   updateWorkout: (id: string, patch: Partial<WorkoutRecord>) => Promise<void>;
@@ -39,14 +43,21 @@ const WorkoutHistoryContext = createContext<WorkoutHistoryState | undefined>(und
 // run's per-second cadence samples easily exceed SecureStore's ~2 KB value
 // guidance, and none of this is secret.
 const HISTORY_FILE = `${FileSystem.documentDirectory}workout-history.json`;
-const MAX_RECORDS = 50;
+// 2.0 "Move Your Way": daily walks fill 50 in under two months, and "Share
+// with my care team" needs more history than that.
+const MAX_RECORDS = 200;
 
 async function readHistory(): Promise<WorkoutRecord[]> {
+  // Development only: made-up runs for the simulator (see demoHistory.ts).
+  if (DEMO_HISTORY) return buildDemoHistory();
   try {
     const info = await FileSystem.getInfoAsync(HISTORY_FILE);
     if (!info.exists) return [];
     const parsed = JSON.parse(await FileSystem.readAsStringAsync(HISTORY_FILE));
-    return Array.isArray(parsed) ? (parsed as WorkoutRecord[]) : [];
+    // Workouts saved before 2.0 "Move Your Way" have no activity: they
+    // become runs (or rides, when measured in RPM). Written back with the
+    // next save; nothing else about them changes.
+    return Array.isArray(parsed) ? migrateActivityField(parsed as WorkoutRecord[]) : [];
   } catch (err) {
     console.error('[WorkoutHistory] failed to read history:', err);
     return [];
@@ -54,6 +65,7 @@ async function readHistory(): Promise<WorkoutRecord[]> {
 }
 
 async function writeHistory(records: WorkoutRecord[]): Promise<void> {
+  if (DEMO_HISTORY) return; // never write demo runs over the real history file
   await FileSystem.writeAsStringAsync(HISTORY_FILE, JSON.stringify(records));
 }
 
@@ -70,6 +82,8 @@ export function WorkoutHistoryProvider({ children }: { children: React.ReactNode
       latest.current = records;
       setWorkouts(records);
       setIsLoading(false);
+      // One time per install: past runs to iCloud. Never the made-up demo runs.
+      if (!DEMO_HISTORY) void backfillRunSyncOnce(records);
     });
   }, []);
 
@@ -80,13 +94,14 @@ export function WorkoutHistoryProvider({ children }: { children: React.ReactNode
   }, []);
 
   const addWorkout = useCallback(
-    async (summary: WorkoutSummaryParams) => {
+    async (summary: WorkoutSummaryParams, options?: { endedAt?: number }) => {
       const record: WorkoutRecord = {
         ...summary,
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        endedAt: Date.now(),
+        endedAt: options?.endedAt ?? Date.now(),
       };
-      await persist([record, ...latest.current].slice(0, MAX_RECORDS));
+      // Newest first, also when a session from earlier is added late.
+      await persist([record, ...latest.current].sort((a, b) => b.endedAt - a.endedAt).slice(0, MAX_RECORDS));
       return record;
     },
     [persist],

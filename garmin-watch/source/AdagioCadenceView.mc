@@ -1,6 +1,7 @@
 import Toybox.WatchUi;
 import Toybox.Graphics;
 import Toybox.Activity;
+import Toybox.Application;
 import Toybox.Timer;
 import Toybox.Lang;
 import Toybox.Communications;
@@ -37,6 +38,10 @@ class AdagioCadenceView extends WatchUi.View {
 
     private var mWaitingForGps as String;
     private var mVibrationOff as String;
+    // "Swim? Hold MENU" (or this watch's equivalent): shown on the bottom
+    // line in the first minute, on watches that can swim, while that line
+    // has nothing else to say.
+    private var mSwimHint as String;
 
     // Pulse Mode colour zone, with the same 2-reading hysteresis as the
     // phone (cadenceCoach.ts zoneReading) so it doesn't flicker at the edge.
@@ -53,6 +58,10 @@ class AdagioCadenceView extends WatchUi.View {
         mListener = new AdagioTransmitListener();
         mWaitingForGps = WatchUi.loadResource(Rez.Strings.WaitingForGps) as String;
         mVibrationOff = WatchUi.loadResource(Rez.Strings.VibrationOff) as String;
+        mSwimHint = "";
+        if (AdagioSwim.supported()) {
+            mSwimHint = WatchUi.loadResource(AdagioSwim.hintResource()) as String;
+        }
     }
 
     function onLayout(dc as Graphics.Dc) as Void {
@@ -73,6 +82,14 @@ class AdagioCadenceView extends WatchUi.View {
     }
 
     function onTimerTick() as Void {
+        if (AdagioSwim.active) {
+            // A pool swim has taken over (the run was closed): this screen
+            // is no longer a cadence source, so it stops reading and sending.
+            if (mTimer != null) {
+                mTimer.stop();
+            }
+            return;
+        }
         var info = Activity.getActivityInfo();
         if (info != null) {
             mCadence = info.currentCadence;
@@ -291,6 +308,11 @@ class AdagioCadenceView extends WatchUi.View {
             // Pulse Mode can't vibrate: say so instead of failing silently.
             dc.setColor(pulseVisual ? fg : Graphics.COLOR_YELLOW, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, mVibrationOff, center);
+        } else if (target == null && mSwimHint.length() > 0
+                && (Application.getApp() as AdagioApp).swimOfferable()) {
+            // No workout from the phone yet, first minute: how to choose Swim.
+            dc.setColor(dim, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(cx, h * 0.85, Graphics.FONT_XTINY, mSwimHint, center);
         }
     }
 }

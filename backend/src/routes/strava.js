@@ -127,14 +127,16 @@ router.post(
 );
 
 // body: { workoutId, startedAtMs, durationSec, points: [[lat, lon, timeMs, alt]],
-//         samples?: [{ t, cadence }], name?, description? }
+//         samples?: [{ t, cadence }], name?, description?, sport?: 'run' | 'bike' }
 router.post(
   '/upload',
   handleStravaErrors(async (req, res) => {
     const token = bearer(req);
     if (!token) return res.status(401).json({ error: 'Missing Strava access token' });
 
-    const { workoutId, startedAtMs, durationSec, points, samples, name, description } = req.body ?? {};
+    const { workoutId, startedAtMs, durationSec, points, samples, name, description, sport } = req.body ?? {};
+    // 'bike' = a ride (cadence in RPM); anything else is a run, as before.
+    const ride = sport === 'bike';
     if (typeof workoutId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(workoutId)) {
       return res.status(400).json({ error: '"workoutId" is required' });
     }
@@ -159,8 +161,9 @@ router.post(
       : [typeof description === 'string' ? description.trim() : '', CREDIT].filter(Boolean).join('\n\n');
 
     const upload = await uploadTcx(token, {
-      tcx: buildTcx({ startedAtMs, durationSec, points: track, samples: Array.isArray(samples) ? samples : [] }),
-      name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : 'Run with Adagio',
+      tcx: buildTcx({ startedAtMs, durationSec, points: track, samples: Array.isArray(samples) ? samples : [], sport: ride ? 'bike' : 'run' }),
+      name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 100) : ride ? 'Ride with Adagio' : 'Run with Adagio',
+      sportType: ride ? 'Ride' : 'Run',
       description: credit.slice(0, 1000),
       externalId: `adagio-${workoutId}`,
     });

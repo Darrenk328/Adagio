@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import * as AudioDucking from '../../modules/audio-ducking';
 import { AppState } from 'react-native';
-import { usePulseSettings, beatIntervalMs, GUIDE_BEATS } from './PulseSettingsContext';
+import { usePulseSettings, GUIDE_BEATS } from './PulseSettingsContext';
+import { resolveBeat, type BeatSource } from './beat';
 import { useLiveCadence } from '../cadence/LiveCadenceContext';
 import { useSettings } from '../settings/SettingsContext';
 import * as PulseFeedback from '../../modules/pulse-feedback';
@@ -21,7 +23,23 @@ type Params = {
   /** The workout is running (not paused, not finished). */
   active: boolean;
   targetCadence: number | undefined;
+  /** Tempo of the song Adagio is playing right now, if known. */
+  musicBpm?: number | null;
+  /** Adagio is playing the runner's own files (their beat grid drives the beat clock). */
+  localMusic?: boolean;
 };
+
+/** What the "Metronome on" indicator shows. Null when no beat is playing. */
+export type MetronomeStatus = {
+  mode: 'continuous' | 'guide';
+  /** Beats per minute being played. */
+  bpm: number;
+  source: BeatSource;
+  /** Where the beat is felt. */
+  device: 'watch' | 'phone';
+  /** "Tap to the beat" and the Timing nudge can move this beat (not on a Garmin, which keeps its own time). */
+  adjustable: boolean;
+} | null;
 
 /**
  * Delivers Pulse Mode cues to exactly one device: the watch when one is
@@ -31,10 +49,13 @@ type Params = {
  * permission is asked for only when Pulse Mode is on and no watch is
  * connected. Also runs the phone's metronome and keep-screen-on.
  */
-export function usePulseFeedback({ active, targetCadence }: Params) {
+/** A beat-clock restart within this long keeps the previous beat's timing. */
+const CARRY_BEAT_MS = 2000;
+
+export function usePulseFeedback({ active, targetCadence, musicBpm, localMusic }: Params) {
   const { pulse } = usePulseSettings();
   const { cadenceSource } = useSettings();
-  const { watchAppRunning, sendPulseCue } = useLiveCadence();
+  const { watchAppRunning, sendPulseCue, setPulseBeat } = useLiveCadence();
 
   const usesWatch = cadenceSource === 'appleWatch' || cadenceSource === 'garmin';
   // The Adagio app must actually be running on the watch to get a cue (for
@@ -44,6 +65,26 @@ export function usePulseFeedback({ active, targetCadence }: Params) {
 
   const [notificationStatus, setNotificationStatus] = useState<NotificationStatus | null>(null);
   const guideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const guideClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** A guide burst is playing (phone) or was just asked for (watch): for the indicator. */
+  const [guideUntil, setGuideUntil] = useState(0);
+
+  // The beat to play: the target cadence, or the song's tempo (see resolveBeat).
+  // An Apple Watch follows the phone's beat grid (setPulseBeat below), so it
+  // can follow the music too. A Garmin runs its own beat at the target
+  // cadence: it has no clock precise enough to share a grid with the phone.
+  const garminBeat = watchReady && cadenceSource === 'garmin';
+  const appleWatchBeat = watchReady && cadenceSource === 'appleWatch';
+  const beat = resolveBeat(pulse, targetCadence, garminBeat ? null : musicBpm);
+  const beatOptions = beat && {
+    periodMs: beat.periodMs,
+    // With a watch connected the taps are on the wrist, not the phone.
+    haptic: !watchReady,
+    click: pulse.metronomeSound,
+    nudgeMs: pulse.timingNudgeMs,
+  };
+  const beatOptionsRef = useRef(beatOptions);
+  beatOptionsRef.current = beatOptions;
 
   const deliver = useCallback(
     (cue: PulseCue, text: { title: string; body: string }) => {
@@ -51,20 +92,38 @@ export function usePulseFeedback({ active, targetCadence }: Params) {
       if ((cue === 'faster' || cue === 'slower') && !pulse.offPaceCues) return;
       if (cue === 'onTarget' && !pulse.backOnTarget) return;
 
+      const guideWanted = pulse.metronome === 'guide' && (cue === 'faster' || cue === 'slower') && !!targetCadence;
+      const guideMs = beatOptionsRef.current ? GUIDE_BEATS * beatOptionsRef.current.periodMs : 0;
+
       if (watchReady) {
         // The watch plays its own guide beats after a cue (it knows the target).
         sendPulseCue(cue).catch(() => {});
+        if (guideWanted) setGuideUntil(Date.now() + GUIDE_DELAY_MS + guideMs);
         return;
       }
 
       if (AppState.currentState === 'active') {
         PulseFeedback.play(cue).catch(() => {});
-        if (pulse.metronome === 'guide' && (cue === 'faster' || cue === 'slower') && targetCadence) {
+        if (guideWanted) {
           if (guideTimerRef.current) clearTimeout(guideTimerRef.current);
-          const interval = beatIntervalMs(targetCadence, pulse.metronomeEveryStep);
+          // Only the wait for the cue pattern to finish is a JS timer; the
+          // beats themselves are timed natively.
           guideTimerRef.current = setTimeout(() => {
-            PulseFeedback.playBeats(GUIDE_BEATS, interval).catch(() => {});
+            const options = beatOptionsRef.current;
+            if (options) {
+              // The guide beats' click must not have the audio session released
+              // under it by the spoken cue that came just before.
+              if (options.click) {
+                AudioDucking.setClickSounding(true);
+                // One timer at a time: a second burst soon after the first must
+                // not have the flag switched off under it by the first one's timer.
+                if (guideClickTimerRef.current) clearTimeout(guideClickTimerRef.current);
+                guideClickTimerRef.current = setTimeout(() => AudioDucking.setClickSounding(continuousClickRef.current), guideMs + 500);
+              }
+              PulseFeedback.playBeats(GUIDE_BEATS, options).catch(() => {});
+            }
           }, GUIDE_DELAY_MS);
+          setGuideUntil(Date.now() + GUIDE_DELAY_MS + guideMs);
         }
         return;
       }
@@ -102,19 +161,109 @@ export function usePulseFeedback({ active, targetCadence }: Params) {
     };
   }, [pulse.enabled, active, watchReady, usesWatch, cadenceSource]);
 
-  // Phone metronome (continuous mode, no watch). The native timer pauses
-  // itself while the phone is locked — vibration can't play then anyway.
-  const continuousInterval =
-    pulse.enabled && pulse.metronome === 'continuous' && active && !watchReady && targetCadence
-      ? beatIntervalMs(targetCadence, pulse.metronomeEveryStep)
-      : null;
+  // Phone metronome (continuous mode, no watch). It starts once and is then
+  // only *updated*: a new tempo (next song, next interval segment) takes
+  // over at the next beat without restarting, so the beat never jumps.
+  // With an Apple Watch the phone still keeps the grid (silently, unless the
+  // sound is on) and the Watch follows it; with a Garmin the phone stays out of it.
+  const continuousOnPhone =
+    pulse.enabled && pulse.metronome === 'continuous' && active && !garminBeat && beat != null;
+  const periodMs = beat?.periodMs;
+  /** The continuous beat's click is sounding (so a guide burst's timer doesn't switch the flag off under it). */
+  const continuousClickRef = useRef(false);
+  const carryRef = useRef<{ beatAtMs: number; periodMs: number; savedAtMs: number } | null>(null);
   useEffect(() => {
-    if (continuousInterval == null) return;
-    PulseFeedback.startMetronome(continuousInterval).catch(() => {});
+    if (!continuousOnPhone) return;
+    const options = beatOptionsRef.current;
+    if (options) {
+      // A restart only to add or remove an output keeps the old beat's
+      // timing (and any tap-to-the-beat alignment): the new clock's first
+      // beat is the old clock's next one.
+      const carry = carryRef.current;
+      carryRef.current = null;
+      const now = PulseFeedback.hostTimeMs();
+      let firstBeatAtMs: number | undefined;
+      if (carry && now - carry.savedAtMs < CARRY_BEAT_MS && carry.periodMs > 0) {
+        firstBeatAtMs = carry.beatAtMs;
+        while (firstBeatAtMs < now + 50) firstBeatAtMs += carry.periodMs;
+      }
+      PulseFeedback.startBeatClock(firstBeatAtMs != null ? { ...options, firstBeatAtMs } : options).catch(() => {});
+    }
+    // While the click is sounding, a spoken cue must not release the audio session under it.
+    AudioDucking.setClickSounding(pulse.metronomeSound);
+    continuousClickRef.current = pulse.metronomeSound;
     return () => {
-      PulseFeedback.stopMetronome().catch(() => {});
+      continuousClickRef.current = false;
+      const state = PulseFeedback.beatClockState();
+      carryRef.current = state.running
+        ? { beatAtMs: state.nextBeatAtMs - state.nudgeMs, periodMs: state.periodMs, savedAtMs: PulseFeedback.hostTimeMs() }
+        : null;
+      AudioDucking.setClickSounding(false);
+      PulseFeedback.stopBeatClock().catch(() => {});
     };
-  }, [continuousInterval]);
+    // Adding or removing an output (sound, or taps moving to the watch) needs a restart.
+  }, [continuousOnPhone, pulse.metronomeSound, watchReady]);
+  useEffect(() => {
+    if (!continuousOnPhone || periodMs == null) return;
+    PulseFeedback.updateBeatClock({ periodMs, nudgeMs: pulse.timingNudgeMs }).catch(() => {});
+  }, [continuousOnPhone, periodMs, pulse.timingNudgeMs]);
+
+  // Apple Watch: hand it the phone's grid on the wall clock both share.
+  // Sent again every few seconds (it is tiny) so a tap-to-the-beat
+  // re-alignment, or a Watch app that just started, picks it up.
+  const followOnWatch = continuousOnPhone && appleWatchBeat;
+  useEffect(() => {
+    if (!followOnWatch) return;
+    const send = () => {
+      const state = PulseFeedback.beatClockState();
+      if (!state.running) return;
+      const anchorEpochMs = Date.now() + (state.nextBeatAtMs - state.nudgeMs - PulseFeedback.hostTimeMs());
+      setPulseBeat({ periodMs: state.periodMs, anchorEpochMs, nudgeMs: state.nudgeMs }).catch(() => {});
+    };
+    const first = setTimeout(send, 300); // after the clock has started or retimed
+    const repeat = setInterval(send, 5000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(repeat);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followOnWatch, periodMs, pulse.timingNudgeMs]);
+  // Hand the beat back to the Watch's own clock only when following really
+  // ends, not on every tempo or nudge change (that made the Watch drop to
+  // its own tempo for a moment each time).
+  useEffect(() => {
+    if (!followOnWatch) return;
+    return () => {
+      setPulseBeat(null).catch(() => {});
+    };
+  }, [followOnWatch]);
+
+  // Experimental footfall sync for the beat (the phone's beat only; a local-music
+  // run syncs the song itself instead, see useLocalPlayback).
+  const beatFootfall = continuousOnPhone && pulse.beatFootfallSync && !localMusic;
+  useEffect(() => {
+    if (!beatFootfall) return;
+    PulseFeedback.setBeatFootfallSync(true).catch(() => {});
+    return () => {
+      PulseFeedback.setBeatFootfallSync(false).catch(() => {});
+    };
+  }, [beatFootfall]);
+
+  // The indicator's "Guide beats" state ends by itself.
+  useEffect(() => {
+    if (!guideUntil) return;
+    const timer = setTimeout(() => setGuideUntil(0), Math.max(0, guideUntil - Date.now()));
+    return () => clearTimeout(timer);
+  }, [guideUntil]);
+
+  const continuousOn = pulse.enabled && pulse.metronome === 'continuous' && active && beat != null;
+  const metronome: MetronomeStatus = !beat
+    ? null
+    : continuousOn
+      ? { mode: 'continuous', bpm: beat.bpm, source: beat.source, device: watchReady ? 'watch' : 'phone', adjustable: !garminBeat }
+      : guideUntil && active
+        ? { mode: 'guide', bpm: beat.bpm, source: beat.source, device: watchReady ? 'watch' : 'phone', adjustable: !garminBeat }
+        : null;
 
   // Keep the screen on (armband runners without a watch).
   const keepOn = pulse.enabled && pulse.keepScreenOn && active;
@@ -131,17 +280,18 @@ export function usePulseFeedback({ active, targetCadence }: Params) {
   useEffect(() => {
     if (active) return;
     if (guideTimerRef.current) clearTimeout(guideTimerRef.current);
-    PulseFeedback.stopMetronome().catch(() => {});
+    setGuideUntil(0);
+    PulseFeedback.stopBeatClock().catch(() => {});
     PulseFeedback.clearCueNotifications().catch(() => {});
   }, [active]);
   useEffect(
     () => () => {
       if (guideTimerRef.current) clearTimeout(guideTimerRef.current);
-      PulseFeedback.stopMetronome().catch(() => {});
+      PulseFeedback.stopBeatClock().catch(() => {});
       PulseFeedback.clearCueNotifications().catch(() => {});
     },
     [],
   );
 
-  return { deliver, cueDevice, notificationStatus };
+  return { deliver, cueDevice, notificationStatus, metronome };
 }

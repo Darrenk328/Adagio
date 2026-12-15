@@ -1,0 +1,7 @@
+{
+  "name": "local-music",
+  "version": "0.1.0",
+  "description": "Local Expo module: import your own audio files, find their tempo and beats on the device, play them at an exact speed (no pitch change), and footfall sync",
+  "main": "index.ts",
+  "license": "MIT"
+}

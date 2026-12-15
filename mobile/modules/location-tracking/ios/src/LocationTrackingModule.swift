@@ -151,8 +151,7 @@ public class LocationTrackingModule: Module {
 
 private extension CLLocationManager {
     var authorizationStatusCompat: CLAuthorizationStatus {
-        if #available(iOS 14.0, *) { return authorizationStatus }
-        return CLLocationManager.authorizationStatus()
+        authorizationStatus
     }
 }
 
@@ -173,14 +172,8 @@ final class LocationDelegateHandler: NSObject, CLLocationManagerDelegate {
         NSLog("[LocationTracking] %@", error.localizedDescription)
     }
 
-    @available(iOS 14.0, *)
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         report(manager.authorizationStatus)
-    }
-
-    func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) {
-        if #available(iOS 14.0, *) { return } // handled above
-        report(status)
     }
 
     private func report(_ status: CLAuthorizationStatus) {

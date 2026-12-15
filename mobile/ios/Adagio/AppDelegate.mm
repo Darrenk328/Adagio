@@ -2,6 +2,7 @@
 
 #import <React/RCTBundleURLProvider.h>
 #import <React/RCTLinkingManager.h>
+#import <React/RCTRootView.h>
 
 @implementation AppDelegate
 
@@ -13,7 +14,26 @@
   // They will be passed down to the ViewController used by React Native.
   self.initialProps = @{};
 
-  return [super application:application didFinishLaunchingWithOptions:launchOptions];
+  BOOL result = [super application:application didFinishLaunchingWithOptions:launchOptions];
+
+  // Keep the launch screen (logo on the light/dark background) on screen
+  // until JavaScript has drawn its first frame. Without this there is a
+  // moment of empty background between the launch screen and the intro
+  // (src/intro/LaunchIntro.tsx), which made the logo blink.
+  UIView *rootView = self.window.rootViewController.view;
+  if ([rootView isKindOfClass:[RCTRootView class]]) {
+    UIStoryboard *storyboard = [UIStoryboard storyboardWithName:@"SplashScreen" bundle:nil];
+    UIView *launchView = [[storyboard instantiateInitialViewController] view];
+    if (launchView != nil) {
+      RCTRootView *reactRootView = (RCTRootView *)rootView;
+      launchView.frame = reactRootView.bounds;
+      launchView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+      reactRootView.loadingView = launchView;
+      reactRootView.loadingViewFadeDelay = 0;
+      reactRootView.loadingViewFadeDuration = 0.1;
+    }
+  }
+  return result;
 }
 
 - (NSURL *)sourceURLForBridge:(RCTBridge *)bridge

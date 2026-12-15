@@ -70,3 +70,28 @@ export function currentTrack(): NowPlayingTrack | null {
 export async function skipToNext(): Promise<void> {
   return nativeModule.skipToNext();
 }
+
+/** A song in the Apple Music catalogue (not necessarily in the runner's library). */
+export type CatalogSong = {
+  id: string;
+  title: string;
+  artist: string;
+  albumArtUrl: string | null;
+  durationSec?: number;
+  isrc?: string;
+};
+
+/** Catalogue songs with this ISRC; [] when Apple Music has none. They can then be played by id. */
+export async function catalogSongsByIsrc(isrc: string): Promise<CatalogSong[]> {
+  return nativeModule.catalogSongsByIsrc(isrc);
+}
+
+/** Text search of the catalogue (fallback when there is no ISRC). They can then be played by id. */
+export async function searchCatalog(term: string, limit?: number): Promise<CatalogSong[]> {
+  return nativeModule.searchCatalog(term, limit ?? null);
+}
+
+/** Looks catalogue songs up again by id (a saved imported playlist) so they can be played. */
+export async function catalogSongsByIds(ids: string[]): Promise<CatalogSong[]> {
+  return nativeModule.catalogSongsByIds(ids);
+}

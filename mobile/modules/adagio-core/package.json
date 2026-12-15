@@ -1,0 +1,6 @@
+{
+  "name": "adagio-core",
+  "version": "0.1.0",
+  "description": "Local Expo module: Adagio's pure Swift logic (beat clock math and more), shared by the native modules and unit-tested with `swift test`",
+  "license": "MIT"
+}

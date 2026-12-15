@@ -11,12 +11,12 @@ Pod::Spec.new do |s|
   s.author         = 'Adagio'
   # Garmin's ConnectIQ.xcframework itself only requires iOS 12.0 (checked
   # via its own Info.plist's MinimumOSVersion) — this just needs to not
-  # exceed Adagio's actual Podfile deployment target (currently 13.4,
+  # exceed Adagio's actual Podfile deployment target (currently 15.0,
   # ios/Podfile.properties.json's ios.deploymentTarget). Setting this
   # higher than that silently excludes the whole pod from the build
   # ("garmin-cadence doesn't support iOS platform", no hard error) rather
   # than failing loudly — caught exactly that way once already.
-  s.platforms      = { :ios => '13.4' }
+  s.platforms      = { :ios => '15.0' }
   s.source         = { :git => 'https://github.com/Darrenk328/Adagio-Darren' }
   s.static_framework = true
 

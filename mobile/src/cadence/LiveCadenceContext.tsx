@@ -8,6 +8,7 @@ import type {
   GarminWatchAppStatus,
 } from '../../modules/garmin-cadence';
 import * as HealthKitCadence from '../../modules/healthkit-cadence';
+import * as BleSensors from '../../modules/ble-sensors';
 import type {
   StatusEvent as HealthKitStatusEvent,
   TargetPaceOptions,
@@ -16,6 +17,12 @@ import type {
 } from '../../modules/healthkit-cadence';
 
 export type { WatchPulseConfig };
+
+/**
+ * The phone's beat grid, on the wall clock both devices share: a beat lands
+ * at `anchorEpochMs`, then every `periodMs`. `nudgeMs` is the runner's Timing nudge.
+ */
+export type WatchPulseBeat = { periodMs: number; anchorEpochMs: number; nudgeMs: number };
 
 // The one thing any live-cadence consumer (voice nudges today,
 // potentially the matching engine later) should ever read from — see
@@ -89,7 +96,17 @@ type LiveCadenceState = {
   reconnectWatch: () => Promise<void>;
   /** 'appleWatch' / 'garmin': Pulse Mode settings for the watch. Remembered
    * natively and re-sent with every target update. No-op for other sources. */
+  /** Heart rate in beats per minute from a paired Bluetooth strap (any cadence
+   * source), or null when none is connected or it has gone quiet. */
+  currentHeartRate: number | null;
+  /** Goes up by one with every heart-rate reading, so an unchanged value still counts. */
+  heartRateReadings: number;
   setPulseConfig: (config: WatchPulseConfig) => Promise<void>;
+  /** 'appleWatch': the phone's beat grid for the Watch's metronome to
+   * follow (so its taps keep time with the phone's music), or null to let
+   * the Watch run its own beat at the target cadence. Sent with the Pulse
+   * settings. No-op for other sources (a Garmin keeps its own beat). */
+  setPulseBeat: (beat: WatchPulseBeat | null) => Promise<void>;
   /** 'appleWatch' / 'garmin': one cue for the watch to vibrate. Only
    * reaches it while connectionStatus is 'ready' (a workout is running
    * on the watch). No-op for other sources. */
@@ -115,6 +132,26 @@ export function LiveCadenceProvider({ children }: { children: React.ReactNode })
   const [currentDistanceMeters, setCurrentDistanceMeters] = useState<number | null>(null);
   const [watchStatus, setWatchStatus] = useState<WatchStatus | null>(null);
   const [garminStatus, setGarminStatus] = useState<GarminWatchAppStatus | null>(null);
+
+  // Heart rate comes from a Bluetooth chest strap or armband paired on the
+  // Sensors panel, whatever the cadence source is. A reading older than 10
+  // seconds is dropped rather than shown as current.
+  const [currentHeartRate, setCurrentHeartRate] = useState<number | null>(null);
+  const [heartRateReadings, setHeartRateReadings] = useState(0);
+  useEffect(() => {
+    let stale: ReturnType<typeof setTimeout> | null = null;
+    const sub = BleSensors.addHeartRateListener((event) => {
+      if (!(event.bpm >= 30 && event.bpm <= 240)) return;
+      setCurrentHeartRate(event.bpm);
+      setHeartRateReadings((n) => n + 1);
+      if (stale) clearTimeout(stale);
+      stale = setTimeout(() => setCurrentHeartRate(null), 10_000);
+    });
+    return () => {
+      sub.remove();
+      if (stale) clearTimeout(stale);
+    };
+  }, []);
 
   useEffect(() => {
     if (cadenceSource === 'garmin') {
@@ -202,6 +239,58 @@ export function LiveCadenceProvider({ children }: { children: React.ReactNode })
       };
     }
 
+    if (cadenceSource === 'bleSensor') {
+      // A Bluetooth footpod (running) or crank sensor (cycling), paired on
+      // the Sensors screen. It reconnects by itself; "ready" = one is
+      // connected and sending.
+      const connected = new Map<string, string>();
+      const refresh = () => {
+        const name = [...connected.values()][0] ?? null;
+        setDeviceName(name);
+        setConnectionStatus(connected.size > 0 ? 'ready' : 'idle');
+        if (connected.size === 0) {
+          setCurrentCadence(null);
+          setCurrentSpeedMps(null);
+        }
+      };
+      BleSensors.getState()
+        .then((state) => {
+          state.sensors.filter((s) => s.state === 'connected').forEach((s) => connected.set(s.id, s.name));
+          refresh();
+        })
+        .catch(() => {});
+      const subs = [
+        BleSensors.addConnectionStateListener((event) => {
+          if (event.state === 'connected') {
+            BleSensors.getState()
+              .then((state) => {
+                connected.set(event.id, state.sensors.find((s) => s.id === event.id)?.name ?? 'Sensor');
+                refresh();
+              })
+              .catch(() => {});
+          } else if (event.state !== 'connecting') {
+            connected.delete(event.id);
+            refresh();
+          }
+        }),
+        BleSensors.addRunningCadenceListener((event) => {
+          // Low numbers pass through (standing still is 0): the coach
+          // ignores anything under a running cadence, and the screen must
+          // not keep showing the last running number after a stop.
+          setCurrentCadence(Math.round(event.spm));
+          setCadenceReadings((n) => n + 1);
+          if (event.speedMps != null) setCurrentSpeedMps(event.speedMps);
+        }),
+        BleSensors.addCyclingCadenceListener((event) => {
+          setCurrentCadence(Math.round(event.rpm));
+          setCadenceReadings((n) => n + 1);
+        }),
+      ];
+      setCurrentSteps(null);
+      setCurrentDistanceMeters(null);
+      return () => subs.forEach((s) => s.remove());
+    }
+
     setConnectionStatus('idle');
     setDeviceName(null);
     setCurrentCadence(null);
@@ -271,9 +360,23 @@ export function LiveCadenceProvider({ children }: { children: React.ReactNode })
     }
   };
 
+  // The Watch gets settings and beat in one message, so remember both.
+  const pulseConfigRef = useRef<WatchPulseConfig | null>(null);
+  const pulseBeatRef = useRef<WatchPulseBeat | null>(null);
+
   const setPulseConfig = async (config: WatchPulseConfig) => {
-    if (cadenceSource === 'appleWatch') await HealthKitCadence.setPulseConfig(config);
+    pulseConfigRef.current = config;
+    if (cadenceSource === 'appleWatch') {
+      await HealthKitCadence.setPulseConfig({ ...config, beat: pulseBeatRef.current });
+    }
     if (cadenceSource === 'garmin') await GarminCadence.setPulseConfig(config);
+  };
+
+  const setPulseBeat = async (beat: WatchPulseBeat | null) => {
+    pulseBeatRef.current = beat;
+    if (cadenceSource === 'appleWatch' && pulseConfigRef.current) {
+      await HealthKitCadence.setPulseConfig({ ...pulseConfigRef.current, beat });
+    }
   };
 
   const sendPulseCue = async (cue: string) => {
@@ -338,7 +441,10 @@ export function LiveCadenceProvider({ children }: { children: React.ReactNode })
         watchStatus,
         startWatchWorkout,
         reconnectWatch,
+        currentHeartRate,
+        heartRateReadings,
         setPulseConfig,
+        setPulseBeat,
         sendPulseCue,
         endWorkout,
       }}

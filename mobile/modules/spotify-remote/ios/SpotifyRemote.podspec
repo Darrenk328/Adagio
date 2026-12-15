@@ -10,9 +10,9 @@ Pod::Spec.new do |s|
   s.license        = 'MIT'
   s.author         = 'Adagio'
   # SpotifyiOS.xcframework needs iOS 12.0; this must not exceed Adagio's
-  # deployment target (13.4) or CocoaPods silently drops the pod — see
+  # deployment target (15.0) or CocoaPods silently drops the pod — see
   # GarminCadence.podspec.
-  s.platforms      = { :ios => '13.4' }
+  s.platforms      = { :ios => '15.0' }
   s.source         = { :git => 'https://github.com/Darrenk328/Adagio-Darren' }
   s.static_framework = true
 

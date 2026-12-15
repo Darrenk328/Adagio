@@ -14,6 +14,7 @@ import {
 } from '../api/strava';
 import { useWorkoutHistory, type WorkoutRecord } from '../workout/WorkoutHistoryContext';
 import { MIN_RUNNING_CADENCE } from '../cadence/cadenceCoach';
+import { activityOf } from '../activity/activity';
 
 /**
  * Strava connection + uploads.
@@ -97,14 +98,20 @@ function timestampedPoints(record: WorkoutRecord) {
   );
 }
 
+/** A ride is a workout measured in RPM. */
+function isRide(record: WorkoutRecord): boolean {
+  return record.unit?.toLowerCase() === 'rpm';
+}
+
 function buildDescription(record: WorkoutRecord): string {
-  const cadences = record.samples.map((s) => s.cadence).filter((c) => c >= MIN_RUNNING_CADENCE);
+  const ride = isRide(record);
+  const cadences = record.samples.map((s) => s.cadence).filter((c) => c >= (ride ? 20 : MIN_RUNNING_CADENCE));
   const parts: string[] = [];
   if (cadences.length) {
-    parts.push(`Avg cadence ${Math.round(cadences.reduce((a, b) => a + b, 0) / cadences.length)} spm`);
+    parts.push(`Avg cadence ${Math.round(cadences.reduce((a, b) => a + b, 0) / cadences.length)} ${ride ? 'rpm' : 'spm'}`);
   }
   if (record.songs.length) {
-    parts.push(`${record.songs.length} ${record.songs.length === 1 ? 'song' : 'songs'} matched to my running cadence`);
+    parts.push(`${record.songs.length} ${record.songs.length === 1 ? 'song' : 'songs'} matched to my ${ride ? 'pedalling' : 'running'} cadence`);
   }
   return [`${CREDIT} 🎵`, parts.join(' · ')].filter(Boolean).join('\n');
 }
@@ -228,6 +235,13 @@ export function StravaProvider({ children }: { children: React.ReactNode }) {
 
   const eligibility = useCallback((record: WorkoutRecord | undefined): Eligibility => {
     if (!record) return { ok: false, reason: 'Workout not saved.' };
+    // Only runs and rides go to Strava. A walk or recovery session measured
+    // in steps would otherwise be uploaded as a run, and those stay on the
+    // phone unless the person shares them themselves.
+    const kind = activityOf(record);
+    if (kind !== 'run' && kind !== 'cycle') {
+      return { ok: false, reason: 'Strava uploads are for runs and rides.' };
+    }
     if (record.cadenceSource === 'garmin') {
       return { ok: false, reason: 'Garmin runs reach Strava through Garmin Connect’s own sync.' };
     }
@@ -280,8 +294,9 @@ export function StravaProvider({ children }: { children: React.ReactNode }) {
               durationSec: record.durationSec,
               points: timestampedPoints(record),
               samples: record.samples.map((s) => ({ t: s.t, cadence: s.cadence })),
-              name: 'Run with Adagio',
+              name: isRide(record) ? 'Ride with Adagio' : 'Run with Adagio',
               description: buildDescription(record),
+              sport: isRide(record) ? 'bike' : 'run',
             }),
           );
         }

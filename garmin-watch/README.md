@@ -34,6 +34,31 @@ Sideload onto a real Forerunner 55 (development builds): connect via USB clip ca
 `bin/Adagio.prg` into `GARMIN/APPS/` on the mounted drive, eject. Use `-d <device id>` from
 `manifest.xml` for other watches.
 
+## Pool swim (2.0, not pool-tested yet)
+
+The app still opens straight into a run. In the first minute the run screen shows a small hint
+("Swim? Hold MENU", "Swim? Hold BACK" or "Swim? Hold screen", whichever fits the watch). That
+opens a Pool swim menu: pool length (25 m, 50 m, 25 yd), an optional stroke beat (off by
+default), an optional rest timer and an optional last-lap tap. START on the swim start screen
+closes the run that began at app open (discarded, under a minute) and starts a lap-swimming
+recording. In the water: BACK marks a lap, START starts or ends a rest, BACK during a rest ends
+the swim (Save / Discard / Resume). The touch screen does nothing while swimming.
+
+- Laps are marked by hand. Connect IQ gives an app no stroke count and no length count
+  (details and per-watch table: [`docs/overnight/2.0-move/notes/garmin-swim.md`](../docs/overnight/2.0-move/notes/garmin-swim.md)).
+- Stroke-beat limits and defaults are constants at the top of `source/AdagioSwim.mc`. They are
+  gentle starting values and must be reviewed by a licensed physical therapist before release.
+- An accelerometer stroke **estimate** exists (`source/AdagioStrokeSensor.mc`) but is left out
+  of every build by `base.excludeAnnotations` in `monkey.jungle`. It needs the Sensor
+  permission and a pool test first; the two-step switch is described at the top of that file.
+- Unit tests for the swim maths (run in the simulator; the app's normal phone messages make
+  the simulator ask for an Android phone, which can be dismissed):
+
+```bash
+monkeyc -t -f monkey.jungle -d fr55 -o bin/AdagioTest-fr55.prg -y keys/developer_key.der -w
+monkeydo bin/AdagioTest-fr55.prg fr55 -t
+```
+
 ## Store release
 
 ```bash
@@ -74,3 +99,5 @@ re-signed with a new id, update both sides together.
 - Records with explicit GPS (Positioning permission), shows "Waiting for GPS" until there's a fix,
   and ends through a Save / Discard / Resume menu (runs under a minute are discarded).
 - Receives the workout target, pace unit and target pace from the phone, and a stop command.
+- Pool swim (see above): sends one `{type: "swimSummary", ...}` dictionary to the phone when a
+  swim is saved.

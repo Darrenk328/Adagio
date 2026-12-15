@@ -103,13 +103,13 @@ export async function findActivityNear(accessToken, startedAtMs, windowSec = 120
 }
 
 /** POST /uploads with a gzipped TCX. Returns the raw upload object. */
-export async function uploadTcx(accessToken, { tcx, name, description, externalId }) {
+export async function uploadTcx(accessToken, { tcx, name, description, externalId, sportType = 'Run' }) {
   const form = new FormData();
   form.append('file', new Blob([gzipSync(tcx)], { type: 'application/gzip' }), `${externalId}.tcx.gz`);
   form.append('data_type', 'tcx.gz');
   form.append('name', name);
   form.append('description', description);
-  form.append('sport_type', 'Run');
+  form.append('sport_type', sportType === 'Ride' ? 'Ride' : 'Run');
   form.append('external_id', externalId);
   const { data } = await axios.post(`${STRAVA_API_BASE}/uploads`, form, auth(accessToken));
   return data;

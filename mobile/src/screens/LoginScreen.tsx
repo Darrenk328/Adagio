@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet, ActivityIndicator, Alert } from 'rea
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
 import { colors, fixed } from '../theme/colors';
+import { primaryButton, primaryButtonText, type } from '../theme/design';
 import { SINGLE_LINE_TITLE } from '../theme/useTextSize';
 import { FEATURES } from '../featureFlags';
 import { SPOTIFY_CLIENT_ID, SPOTIFY_REDIRECT_URI, SPOTIFY_SCOPES } from '../config';
@@ -68,8 +69,8 @@ export default function LoginScreen() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title} {...SINGLE_LINE_TITLE}>Adagio</Text>
-      <Text style={styles.subtitle}>{FEATURES.cycling ? 'Match your playlist to your running (or cycling) cadence' : 'Match your playlist to your running cadence'}</Text>
+      <Text accessibilityRole="header" style={styles.title} {...SINGLE_LINE_TITLE}>Adagio</Text>
+      <Text style={styles.subtitle}>{'Choose your music. Adagio matches it to your rhythm.'}</Text>
 
       {sessionExpiredMessage && (
         <View style={styles.sessionExpiredBanner}>
@@ -109,12 +110,13 @@ export default function LoginScreen() {
       <Pressable accessibilityRole="button"
         style={[styles.button, styles.noMusicButton]}
         onPress={() => void continueWithoutMusic()}
-        accessibilityHint="Use Adagio without a music service"
+        accessibilityHint="Use Adagio alongside any music app, or with no music"
       >
-        <Text style={[styles.buttonText, styles.noMusicText]}>Run without music</Text>
+        <Text style={[styles.buttonText, styles.noMusicText]}>Use any music app, or none</Text>
       </Pressable>
       <Text style={styles.noMusicHint}>
-        Pulse Mode coaches your cadence with vibration and colour, no sound needed. You can connect{' '}
+        Companion mode: play YouTube Music, Amazon Music, Spotify or a podcast in its own app, and Adagio adds its
+        cues, metronome and vibrations on top. Song matching needs Apple Music or your own files. You can connect{' '}
         {FEATURES.spotify ? 'music' : 'Apple Music'} later in Settings.
       </Text>
       {/* Spotify isn't in the public build (its public access is organisations-only),
@@ -135,7 +137,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  title: { fontSize: 40, fontWeight: '700', color: colors.text, marginBottom: 8 },
+  title: { ...type.display, fontSize: 40, marginBottom: 8 },
   subtitle: { fontSize: 16, color: colors.textMuted, marginBottom: 48, textAlign: 'center' },
   sessionExpiredBanner: {
     backgroundColor: colors.surface,
@@ -148,20 +150,13 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   sessionExpiredText: { color: colors.text, fontSize: 14, textAlign: 'center' },
-  button: {
-    backgroundColor: colors.primary,
-    paddingVertical: 16,
-    paddingHorizontal: 32,
-    borderRadius: 12,
-    width: '100%',
-    alignItems: 'center',
-  },
+  button: { ...primaryButton, width: '100%' },
   buttonDisabled: { opacity: 0.5 },
   appleMusicButton: { backgroundColor: fixed.appleMusicRed, marginTop: 12 },
   noMusicButton: { backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.text, marginTop: 28 },
   spotifyTip: { fontSize: 14, color: colors.textMuted, textAlign: 'center', marginTop: 14, lineHeight: 20, fontWeight: '600' },
   noMusicHint: { fontSize: 14, color: colors.textMuted, textAlign: 'center', marginTop: 10, lineHeight: 20 },
-  buttonText: { color: colors.primaryText, fontSize: 16, fontWeight: '600' },
+  buttonText: { ...primaryButtonText },
   // Outlined button on the page background: follows light/dark text.
   noMusicText: { color: colors.text },
 });

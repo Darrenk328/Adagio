@@ -28,6 +28,11 @@ class AdagioPulse {
     private var mQueue as Array<Array<Number> > = [] as Array<Array<Number> >;
     private var mTimer as Timer.Timer?;
     private var mTimerRunning as Boolean = false;
+    // The continuous metronome's grid: beat n is at mBeatAnchor + n * mBeatPeriod
+    // (milliseconds on System.getTimer(), as Doubles so nothing is rounded away).
+    private var mBeatAnchor as Double = 0.0d;
+    private var mBeatPeriod as Double? = null;
+    private var mBeatCount as Number = 0;
     // Next continuous-metronome beat time, or null when it isn't running.
     private var mNextBeatAt as Number? = null;
 
@@ -75,7 +80,8 @@ class AdagioPulse {
             var interval = beatInterval();
             if (interval != null && mNextBeatAt == null) {
                 for (var i = 0; i < GUIDE_BEATS; i++) {
-                    enqueuePattern("beat", GUIDE_DELAY_MS + i * interval);
+                    // Each beat from the start time, rounded only at the end.
+                    enqueuePattern("beat", GUIDE_DELAY_MS + (i * interval + 0.5d).toNumber());
                 }
             }
         }
@@ -87,10 +93,22 @@ class AdagioPulse {
         var interval = beatInterval();
         var wanted = AdagioState.pulseEnabled && AdagioState.metronome.equals("continuous") && interval != null;
         if (wanted && mNextBeatAt == null) {
-            mNextBeatAt = System.getTimer();
+            // Start: the first beat is now, and it anchors the grid.
+            var now = System.getTimer();
+            mBeatAnchor = now.toDouble();
+            mBeatPeriod = interval;
+            mBeatCount = 0;
+            mNextBeatAt = now;
             schedule();
+        } else if (wanted && mBeatPeriod != null && (interval - mBeatPeriod).abs() > 0.001d) {
+            // New tempo: the next beat keeps its time and becomes the new
+            // anchor, so there is no jump or double beat.
+            mBeatAnchor = mBeatAnchor + mBeatCount * mBeatPeriod;
+            mBeatPeriod = interval;
+            mBeatCount = 0;
         } else if (!wanted) {
             mNextBeatAt = null;
+            mBeatPeriod = null;
         }
     }
 
@@ -104,14 +122,16 @@ class AdagioPulse {
     }
 
     // Milliseconds between beats at the current target; null without one.
-    private function beatInterval() as Number? {
+    // A Double, never cut to whole milliseconds: 170 spm is 352.94 ms, and
+    // 353 would run 0.3 s late over a 30-minute run.
+    private function beatInterval() as Double? {
         var target = AdagioState.targetCadence;
         if (target == null || target <= 0) {
             return null;
         }
-        var bpm = AdagioState.everyStep ? target : target / 2.0;
-        var ms = (60000.0 / bpm).toNumber();
-        return ms < MIN_BEAT_MS ? MIN_BEAT_MS : ms;
+        var bpm = AdagioState.everyStep ? target.toDouble() : target / 2.0d;
+        var ms = 60000.0d / bpm;
+        return ms < MIN_BEAT_MS ? MIN_BEAT_MS.toDouble() : ms;
     }
 
     private function buzzesFor(pattern as String) as Array<Array<Number> > {
@@ -186,8 +206,27 @@ class AdagioPulse {
             buzz(80);
         }
         if (mNextBeatAt != null && mNextBeatAt <= now + 20) {
-            var interval = beatInterval();
-            mNextBeatAt = interval != null ? now + interval : null;
+            // The next beat comes from the grid (anchor + n x period), not
+            // from "now + interval": a late timer tick must not push every
+            // later beat back. Beats whose time has passed are skipped.
+            if (mBeatPeriod == null) {
+                mNextBeatAt = null;
+            } else {
+                // Straight to the first beat after now, by division: a loop
+                // here could run for a very long time after a long timer stall.
+                var behind = ((now + 20 - mBeatAnchor) / mBeatPeriod).toNumber();
+                if (behind + 1 > mBeatCount + 1) {
+                    mBeatCount = behind + 1;
+                } else {
+                    mBeatCount += 1;
+                }
+                var next = mBeatAnchor + mBeatCount * mBeatPeriod;
+                if (next <= now + 20) {
+                    mBeatCount += 1;
+                    next = mBeatAnchor + mBeatCount * mBeatPeriod;
+                }
+                mNextBeatAt = (next + 0.5d).toNumber();
+            }
         }
         schedule();
     }

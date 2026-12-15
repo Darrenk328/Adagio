@@ -7,7 +7,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
-    <string>Adagio</string>
+    <string>$(ADAGIO_DISPLAY_NAME)</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
@@ -85,7 +85,7 @@
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Adagio uses your location during a run to track your route, distance and pace, including when your phone is locked.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>Used to receive live running cadence from a paired Garmin watch during a workout.</string>
+    <string>Used to receive live cadence from a paired Garmin watch, or from a Bluetooth footpod or bike cadence sensor, during a workout.</string>
     <!-- Background execution (App Review 2.5.4: each mode maps to a feature):
          audio             - Apple Music keeps playing with the phone locked
                              (MusicKit's ApplicationMusicPlayer is this app's

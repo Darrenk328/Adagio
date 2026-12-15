@@ -23,7 +23,8 @@ export default function RouteMap({ route }: { route: RoutePoint[] }) {
   const end = coordinates[coordinates.length - 1];
 
   return (
-    <View style={styles.wrap}>
+    // The map is a picture to VoiceOver: one labelled item, not a pile of map controls.
+    <View style={styles.wrap} accessible accessibilityRole="image" accessibilityLabel="Map of your route. Distance and pace are listed below.">
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}

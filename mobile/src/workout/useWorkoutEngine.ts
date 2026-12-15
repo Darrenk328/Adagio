@@ -1,5 +1,11 @@
+import { SPORT_CONFIG } from '../sport/sport';
+import { ACTIVITIES, activityOf, type ActivityId } from '../activity/activity';
+import { capToCeiling, coachSettings, encouragementStep, initialEncouragement, sessionCoaching } from '../safety/safety';
+import { initialSegmentClock, barProgress, resumeSegment, tickSegment, viewSegment } from './segmentProgress';
+import { bikeCadenceReducer, initialBikeCadenceState } from '../sport/coastingAwareCadence';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSettings } from '../settings/SettingsContext';
+import { useActivityProfile } from '../activity/ActivityProfileContext';
 import { useWorkoutSession } from './WorkoutSessionContext';
 import { useWorkoutHistory } from './WorkoutHistoryContext';
 import { useRunTracking } from './useRunTracking';
@@ -22,6 +28,7 @@ import type { MusicSource } from '../auth/AuthContext';
 import type { Segment } from '../types/workout';
 import type { PaceUnit } from '../utils/paceToCadence';
 import type { CadenceSample, PlayedSong, WorkoutSummaryParams } from '../navigation/WorkoutStack';
+import { syncRun } from '../sync/runSync';
 
 /** Auto-start rounds (~6 s apart) before the card tells the runner what to do. */
 const WATCH_ATTEMPTS_BEFORE_ERROR = 3;
@@ -29,6 +36,8 @@ const WATCH_ATTEMPTS_BEFORE_ERROR = 3;
 const GARMIN_RETRY_MS = 30_000;
 /** Garmin "Open Adagio?" prompts before the phone stops asking (~90 s). */
 const GARMIN_MAX_PROMPTS = 3;
+/** Gentle activities: spoken cues a little slower than normal speech (1 = normal). */
+const GENTLE_VOICE_RATE = 0.9;
 /** How long a cue stays in the on-screen banner. */
 const CUE_BANNER_MS = 6_000;
 
@@ -57,8 +66,31 @@ type Params = {
   targetCadence?: number;
   tolerance: number;
   unit?: string;
+  /**
+   * Which activity this is (2.0 "Move Your Way"). Left out = a run, or a
+   * ride when the unit is RPM, exactly as before the Activity model.
+   */
+  activity?: ActivityId;
+  /** Gentle coaching for an activity that has both styles (cycling). */
+  gentle?: boolean;
+  /** The ceiling the person set: no target is ever coached above it. */
+  ceiling?: number | null;
+  /**
+   * False: no phone GPS for this session (an indoor ride, steps around the
+   * house). Default true, as before.
+   */
+  trackRoute?: boolean;
+  /**
+   * A rhythm measured some other way than the chosen source (the
+   * phone-on-leg pedal estimate). It stands in for the live readings:
+   * coached, shown and saved the same way. `readings` goes up by one with
+   * every new value.
+   */
+  rhythmOverride?: { value: number | null; readings: number; live: boolean } | null;
   paceUnit?: PaceUnit;
   targetPaceSeconds?: number;
+  /** Tempo of the song Adagio is playing right now, if known (the metronome can follow it). */
+  musicBpm?: number | null;
   /** The workout has actually begun (music started, or immediately for music-free runs). */
   started: boolean;
   /** Started and not paused. Drives the clock, samples and cues. */
@@ -90,15 +122,27 @@ export function useWorkoutEngine({
   targetCadence,
   tolerance,
   unit,
+  activity: activityParam,
+  gentle: gentleParam,
+  ceiling,
+  trackRoute = true,
+  rhythmOverride,
   paceUnit,
   targetPaceSeconds,
+  musicBpm,
   started,
   running,
   isFocused,
   onSegmentChange,
   onWatchEnded,
 }: Params) {
-  const { cadenceSource } = useSettings();
+  const { cadenceSource, smartCoaching, heartRateCeiling } = useSettings();
+  const cueVolume = useActivityProfile().profile.cueVolume;
+  // The activity decides the words, how far apart cues are, and whether the
+  // coach ever asks for more (see activity/activity.ts and safety/safety.ts).
+  const activityId: ActivityId = activityParam ?? activityOf({ unit });
+  const coaching = sessionCoaching(activityId, { gentle: gentleParam });
+  const gentleStyle = coaching.style === 'gentle';
   const { setSession, setWorkoutActive } = useWorkoutSession();
   const { pulse } = usePulseSettings();
   const { addWorkout } = useWorkoutHistory();
@@ -113,37 +157,60 @@ export function useWorkoutEngine({
     openGarminApp,
     connectionStatus,
     watchAppRunning,
-    currentCadence,
-    cadenceReadings,
+    currentCadence: sourceCadence,
+    cadenceReadings: sourceReadings,
     currentSteps,
     currentSpeedMps,
     currentDistanceMeters,
+    currentHeartRate,
+    heartRateReadings,
   } = useLiveCadence();
+  const currentCadence = rhythmOverride ? rhythmOverride.value : sourceCadence;
+  const cadenceReadings = rhythmOverride ? rhythmOverride.readings : sourceReadings;
 
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [segmentIndex, setSegmentIndex] = useState(0);
-  const [segmentRemainingSec, setSegmentRemainingSec] = useState(segments?.[0]?.durationSec ?? 0);
-  const [segmentsComplete, setSegmentsComplete] = useState(false);
+  // Where the workout is in its segments (see segmentProgress.ts: timed
+  // segments end by the clock, distance segments by distance covered).
+  const [segmentClock, setSegmentClock] = useState(() => initialSegmentClock());
+  const segmentIndex = segmentClock.index;
+  const segmentsComplete = segmentClock.complete;
 
   const currentSegment = segments?.[segmentIndex];
   const isSingleTarget = !segments || segments.length === 0;
   // Interval workouts take their target from the current segment;
   // single-target workouts carry it as a route param instead.
-  const activeTargetCadence = currentSegment?.target ?? targetCadence;
+  // Safety: with a ceiling set, nothing (a plan step, a preset, a typing
+  // mistake) can make the target higher than the person allowed.
+  const activeTargetCadence = capToCeiling(currentSegment?.target ?? targetCadence, ceiling);
+  // "Easy" segments have no target to coach against; a segment may also have its own tolerance.
+  const cueTargetCadence = currentSegment?.easy ? undefined : activeTargetCadence;
+  const activeTolerance = currentSegment?.tolerance ?? tolerance;
   const cuesActive = running && !segmentsComplete;
 
   // Phone GPS for the run (route, distance, pace) unless a Garmin is
   // recording its own. Also what keeps Adagio running with the phone locked
   // (the `location` background mode). Waits for the workout to actually
   // start, so a failed start (no Spotify, error screen) doesn't leave GPS running.
-  const runTracking = useRunTracking(cadenceSource !== 'garmin' && started);
+  const runTracking = useRunTracking(trackRoute && cadenceSource !== 'garmin' && started);
+
+  // The run's distance so far, for distance-based segments: phone GPS, or
+  // the Garmin's own distance. Null when neither is available.
+  // GPS counts only once it has a first fix: until then its 0 means "don't know", not "hasn't moved".
+  const distanceNow = runTracking.active
+    ? (runTracking.fixes > 0 ? runTracking.distanceMeters : null)
+    : (currentDistanceMeters ?? null);
+  const distanceRef = useRef<number | null>(distanceNow);
+  distanceRef.current = distanceNow;
+  const segmentView = viewSegment(segments ?? [], segmentClock, distanceNow);
 
   // ---- Cues: one decision, three outputs (speech, Pulse Mode, on-screen) ----
 
-  const pulseFeedback = usePulseFeedback({ active: cuesActive, targetCadence: activeTargetCadence });
+  const pulseFeedback = usePulseFeedback({ active: cuesActive, targetCadence: currentSegment?.easy ? undefined : activeTargetCadence, musicBpm, localMusic: musicSource === 'local' });
   const [cueBanner, setCueBanner] = useState<CueBanner | null>(null);
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cueCountsRef = useRef({ faster: 0, slower: 0, onTarget: 0 });
+  /** A coaching cue was given since the last reading (so no kind word lands on top of it). */
+  const cueJustGivenRef = useRef(false);
   const pulseUsedRef = useRef(false);
   if (pulse.enabled && started) pulseUsedRef.current = true;
 
@@ -174,36 +241,73 @@ export function useWorkoutEngine({
   const liveSpeed = currentSpeedMps ?? (runTracking.active ? runTracking.speedMps : null);
   const livePaceSeconds =
     liveSpeed != null && liveSpeed > 0.5 ? Math.round(METERS_PER_UNIT[paceUnitLabel] / liveSpeed) : null;
-  const sourceLive = connectionStatus === 'ready';
+  const sourceLive = rhythmOverride ? rhythmOverride.live : connectionStatus === 'ready';
+  // A ride is a workout measured in RPM (set on the setup screen). Below
+  // minActiveCadence the runner is standing or the rider is coasting: no cues.
+  const sportConfig = SPORT_CONFIG[ACTIVITIES[activityId].engineSport];
+  const words = coaching.words;
+  const bikeStateRef = useRef(initialBikeCadenceState());
+  const bikeReadingsRef = useRef(-1);
+  if (sportConfig.sport === 'bike' && bikeReadingsRef.current !== cadenceReadings) {
+    // One reducer step per new sensor reading (not per render).
+    bikeReadingsRef.current = cadenceReadings;
+    bikeStateRef.current = bikeCadenceReducer(bikeStateRef.current, { rpm: currentCadence ?? 0 }, Date.now());
+  }
+  const bikeCadence = bikeStateRef.current;
   let metric: CoachMetric | null = null;
   if (coachMode === 'pace') {
     if (livePaceSeconds != null && targetPaceSeconds != null) {
       metric = { value: -livePaceSeconds, target: -targetPaceSeconds, tolerance: PACE_TOLERANCE_SEC };
     }
-  } else if (sourceLive && currentCadence != null && currentCadence >= MIN_RUNNING_CADENCE && activeTargetCadence != null) {
-    metric = { value: currentCadence, target: activeTargetCadence, tolerance };
+  } else if (sportConfig.sport === 'bike') {
+    // A ride: no cues while coasting or stopped, and none for the first few
+    // seconds back on the pedals; the RPM is smoothed (median of 5).
+    if (sourceLive && bikeCadence.cueRpm != null && cueTargetCadence != null) {
+      metric = { value: bikeCadence.cueRpm, target: cueTargetCadence, tolerance: activeTolerance };
+    }
+  } else if (sourceLive && currentCadence != null && currentCadence >= coaching.minActive && cueTargetCadence != null) {
+    metric = { value: currentCadence, target: cueTargetCadence, tolerance: activeTolerance };
   }
   // Every reading counts, even an unchanged value: cadence events, plus GPS
   // fixes when pace comes from the phone.
   const readingKey = `${cadenceReadings}:${coachMode === 'pace' ? runTracking.fixes : 0}`;
 
-  const onCoachCue = (cue: CoachCue) => {
+  const onCoachCue = (cue: CoachCue, detail?: { signal: 'heartRate' | 'cadence' | 'pace'; text: string }) => {
     cueCountsRef.current[cue] += 1;
+    cueJustGivenRef.current = true;
+    if (detail?.signal === 'heartRate') {
+      // Heart rate over the ceiling the runner set (or back under it).
+      const hrBody =
+        currentHeartRate == null || heartRateCeiling == null
+          ? ''
+          : gentleStyle
+            ? `${currentHeartRate} beats a minute. Your limit is ${heartRateCeiling}.`
+            : `${currentHeartRate} bpm, ceiling ${heartRateCeiling}`;
+      showCue(cue, detail.text, hrBody);
+      return;
+    }
     let numbers = '';
     let targetText = '';
     if (coachMode === 'pace' && targetPaceSeconds != null) {
       targetText = `${formatPace(targetPaceSeconds)} /${paceUnitLabel}`;
       if (livePaceSeconds != null) numbers = `${formatPace(livePaceSeconds)} → target ${targetText}`;
     } else if (activeTargetCadence != null) {
-      targetText = `${activeTargetCadence} ${unitLabel}`;
-      if (currentCadence != null) numbers = `${currentCadence} → target ${targetText}`;
+      if (gentleStyle) {
+        // Plain words, no arrows or jargon.
+        const shortUnit = ACTIVITIES[activityId].shortUnit;
+        targetText = `Comfortable: ${activeTargetCadence} ${shortUnit}`;
+        if (currentCadence != null) numbers = `You: ${currentCadence} ${shortUnit}. ${targetText}.`;
+      } else {
+        targetText = `${activeTargetCadence} ${unitLabel}`;
+        if (currentCadence != null) numbers = `${currentCadence} → target ${targetText}`;
+      }
     }
-    if (cue === 'faster') showCue(cue, 'Speed up', numbers);
-    else if (cue === 'slower') showCue(cue, 'Slow down', numbers);
-    else showCue(cue, 'Back on target', targetText);
+    if (cue === 'faster') showCue(cue, words.bannerTitles.faster, numbers);
+    else if (cue === 'slower') showCue(cue, words.bannerTitles.slower, numbers);
+    else showCue(cue, words.bannerTitles.onTarget, targetText);
   };
 
-  useCadenceNudges({
+  const nudges = useCadenceNudges({
     metric,
     readingKey,
     active: cuesActive,
@@ -211,8 +315,43 @@ export function useWorkoutEngine({
     accessToken,
     // Pulse Mode is silent unless the runner turned spoken cues back on.
     speak: !pulse.enabled || pulse.spokenCues,
+    spokenCues: words.spokenCues,
+    // Gentle activities: the kind "Great rhythm" is said too, a little slower.
+    speakOnTarget: gentleStyle,
+    // Voice loudness (Settings) applies to every activity; at Full it is exactly the 1.x voice.
+    voice: gentleStyle ? { rate: GENTLE_VOICE_RATE, volume: cueVolume } : cueVolume < 0.99 ? { volume: cueVolume } : undefined,
     onCue: onCoachCue,
+    // Gentle activities always use the 2.0 coach (its spacing and no-nagging
+    // rules are what make them gentle), whatever the Settings switch says.
+    smart:
+      smartCoaching || gentleStyle
+        ? {
+            mode: coachMode,
+            sport: sportConfig.sport,
+            heartRateCeiling,
+            heartRate: currentHeartRate,
+            heartRateKey: heartRateReadings,
+            ...(gentleStyle ? { settings: coachSettings(coaching) } : {}),
+          }
+        : undefined,
   });
+
+  // Gentle activities: a kind word now and then while the person is steady
+  // in their comfortable range (never right after a cue, never when off it).
+  const encouragementRef = useRef(initialEncouragement());
+  useEffect(() => {
+    if (!gentleStyle || !cuesActive) return;
+    const inRange = metric != null && Math.abs(metric.value - metric.target) <= metric.tolerance;
+    const cueJustGiven = cueJustGivenRef.current;
+    cueJustGivenRef.current = false;
+    const step = encouragementStep(encouragementRef.current, { inRange, nowMs: Date.now(), cueJustGiven }, coaching);
+    encouragementRef.current = step.state;
+    if (step.text) {
+      showCue('onTarget', step.text, '');
+      nudges.say(step.text);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readingKey, gentleStyle, cuesActive]);
 
   // Screen colour: follows the latest readings (with a little hysteresis
   // in zoneReading), independent of the throttled cues.
@@ -249,8 +388,10 @@ export function useWorkoutEngine({
       ...(currentSteps != null ? { steps: currentSteps } : {}),
       ...(currentDistanceMeters != null ? { distanceMeters: currentDistanceMeters } : {}),
     });
+    // cadenceReadings: a steady cadence (the same number again and again) is
+    // still a reading; without it a perfectly even effort was saved as silence.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentCadence, currentSpeedMps, currentSteps, currentDistanceMeters]);
+  }, [currentCadence, currentSpeedMps, currentSteps, currentDistanceMeters, cadenceReadings]);
 
   // ---- "Workout in progress" banner on other tabs ----
 
@@ -441,7 +582,8 @@ export function useWorkoutEngine({
   // are cadence-only, so the watch gets just the unit.
   useEffect(() => {
     if (cadenceSource !== 'appleWatch' && cadenceSource !== 'garmin') return;
-    setTargetCadence(activeTargetCadence ?? null, tolerance, {
+    // An easy step has no target: the watch shows none either.
+    setTargetCadence(cueTargetCadence ?? null, activeTolerance, {
       paceUnit,
       targetPaceSeconds: isSingleTarget ? targetPaceSeconds : undefined,
     }).catch((err) => console.error('[workout] setTargetCadence failed:', err));
@@ -449,7 +591,7 @@ export function useWorkoutEngine({
       setTargetCadence(null, tolerance, { paceUnit }).catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cadenceSource, activeTargetCadence, tolerance, paceUnit, targetPaceSeconds, isSingleTarget]);
+  }, [cadenceSource, cueTargetCadence, activeTolerance, tolerance, paceUnit, targetPaceSeconds, isSingleTarget]);
 
   // ---- Clock and interval segments ----
 
@@ -458,31 +600,28 @@ export function useWorkoutEngine({
   // while actually running — pausing freezes both, nothing resets, and
   // (since this effect is torn down whenever running goes false) the
   // segment never advances while paused either.
+  const pausedDistanceRef = useRef<number | null | undefined>(undefined);
   useEffect(() => {
     if (!running) return;
+    // Back from a pause: ground covered while paused doesn't count towards the step.
+    if (pausedDistanceRef.current !== undefined) {
+      const atPause = pausedDistanceRef.current;
+      pausedDistanceRef.current = undefined;
+      setSegmentClock((clock) => resumeSegment(clock, atPause, distanceRef.current));
+    }
 
     const interval = setInterval(() => {
       setElapsedSec((s) => s + 1);
 
       if (segments && segments.length > 0) {
-        setSegmentRemainingSec((remaining) => {
-          if (remaining > 1) return remaining - 1;
-
-          // Segment finished — advance to the next one, if any.
-          setSegmentIndex((idx) => {
-            const nextIdx = idx + 1;
-            if (nextIdx < segments.length) {
-              return nextIdx;
-            }
-            setSegmentsComplete(true);
-            return idx;
-          });
-          return 0;
-        });
+        setSegmentClock((clock) => tickSegment(segments, clock, distanceRef.current));
       }
     }, 1000);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      pausedDistanceRef.current = distanceRef.current;
+    };
   }, [running, segments]);
 
   // When segmentIndex advances, load that segment's duration into the
@@ -491,15 +630,18 @@ export function useWorkoutEngine({
   const onSegmentChangeRef = useRef(onSegmentChange);
   onSegmentChangeRef.current = onSegmentChange;
   const prevSegmentIndex = useRef(segmentIndex);
+  // When each segment really began (a distance step doesn't end on its estimate): saved for the analysis.
+  const segmentStartsRef = useRef<number[]>([0]);
+  const segmentsEndRef = useRef<number | null>(null);
   useEffect(() => {
     if (prevSegmentIndex.current !== segmentIndex && segments) {
       const seg = segments[segmentIndex];
-      setSegmentRemainingSec(seg.durationSec);
       prevSegmentIndex.current = segmentIndex;
+      segmentStartsRef.current[segmentIndex] = elapsedRef.current;
       showCue(
         'segment',
         `Interval ${segmentIndex + 1} of ${segments.length}`,
-        `${seg.label} · ${seg.target} ${unitLabel}`,
+        seg.easy ? `${seg.label} · easy` : `${seg.label} · ${seg.target} ${unitLabel}`,
       );
       onSegmentChangeRef.current?.(segmentIndex);
     }
@@ -507,7 +649,10 @@ export function useWorkoutEngine({
   }, [segmentIndex, segments]);
 
   useEffect(() => {
-    if (segmentsComplete) showCue('segment', 'Intervals complete', 'Keep going or end the workout');
+    if (segmentsComplete) {
+      segmentsEndRef.current = elapsedRef.current;
+      showCue('segment', 'Intervals complete', 'Keep going or end the workout');
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [segmentsComplete]);
 
@@ -534,9 +679,19 @@ export function useWorkoutEngine({
       durationSec: elapsedRef.current,
       cadenceSource,
       unit: unit ?? 'spm',
+      activity: activityId,
+      ...(gentleParam ? { gentle: true } : {}),
       tolerance,
-      targetCadence,
-      segments,
+      targetCadence: capToCeiling(targetCadence, ceiling),
+      segments: segments?.map((seg, i) =>
+        segmentStartsRef.current[i] != null
+          ? {
+              ...seg,
+              startedAtSec: segmentStartsRef.current[i],
+              ...(i === segments.length - 1 && segmentsEndRef.current != null ? { endedAtSec: segmentsEndRef.current } : {}),
+            }
+          : seg,
+      ),
       paceUnit: paceUnit ?? 'mi',
       targetPaceSeconds: isSingleTarget ? targetPaceSeconds : undefined,
       samples: samplesRef.current,
@@ -552,6 +707,10 @@ export function useWorkoutEngine({
       console.error('[workout] addWorkout failed:', err);
       return null;
     });
+
+    // iCloud copy for the website's "My runs" page. Queued and retried in
+    // the background; never blocks or fails the summary.
+    if (saved) syncRun(saved);
 
     // Auto-upload (Settings, off by default). Fire and forget: progress is
     // saved on the workout record and shown on the summary.
@@ -572,7 +731,11 @@ export function useWorkoutEngine({
   return {
     elapsedSec,
     segmentIndex,
-    segmentRemainingSec,
+    segmentRemainingSec: segmentView.remainingSec,
+    /** Metres left in a distance segment (when there is a distance to measure with), else null. */
+    segmentRemainingMeters: segmentView.remainingMeters,
+    /** Where the workout is, for the step progress bar (same clock the cues use). */
+    segmentBar: barProgress(segments ?? [], segmentClock, segmentView),
     segmentsComplete,
     currentSegment,
     activeTargetCadence,
@@ -586,6 +749,7 @@ export function useWorkoutEngine({
     livePaceSeconds,
     cueBanner,
     cueDevice: pulseFeedback.cueDevice,
+    metronome: pulseFeedback.metronome,
     notificationStatus: pulseFeedback.notificationStatus,
     finish,
     discard,

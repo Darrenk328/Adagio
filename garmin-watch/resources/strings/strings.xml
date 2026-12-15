@@ -10,4 +10,17 @@
     <string id="OnTarget">ON TARGET</string>
     <string id="NewInterval">NEW INTERVAL</string>
     <string id="VibrationOff">Vibration is off</string>
+    <!-- Pool swim -->
+    <string id="SwimHintMenu">Swim? Hold MENU</string>
+    <string id="SwimHintBack">Swim? Hold BACK</string>
+    <string id="SwimHintHold">Swim? Hold screen</string>
+    <string id="SwimTitle">Pool swim</string>
+    <string id="SwimNext">Next</string>
+    <string id="SwimPoolLength">Pool length</string>
+    <string id="SwimBeat">Stroke beat</string>
+    <string id="SwimBeatTitle">Per minute</string>
+    <string id="SwimRest">Rest timer</string>
+    <string id="SwimSet">Last-lap tap</string>
+    <string id="SwimSafety">Swim where there's a lifeguard. Never swim alone.</string>
+    <string id="EndSwimTitle">End swim</string>
 </strings>

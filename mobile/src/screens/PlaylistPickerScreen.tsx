@@ -3,6 +3,7 @@ import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator, Image }
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
+import { type } from '../theme/design';
 import { fetchPlaylists, Playlist } from '../api/client';
 import * as AppleMusic from '../../modules/apple-music';
 import { useAuth } from '../auth/AuthContext';
@@ -10,8 +11,23 @@ import type { WorkoutStackParamList } from '../navigation/WorkoutStack';
 
 type Props = NativeStackScreenProps<WorkoutStackParamList, 'PlaylistPicker'>;
 
-export default function PlaylistPickerScreen({ navigation }: Props) {
+export default function PlaylistPickerScreen({ navigation, route }: Props) {
   const { accessToken, musicSource } = useAuth();
+  // Picking music for a walk, a ride or a recovery session: its rhythm is
+  // already set, so a playlist goes straight to the matching songs.
+  const preset = route.params?.preset;
+  const choose = (item: { id: string; name: string }) =>
+    preset
+      ? navigation.navigate('Results', {
+          playlistId: item.id,
+          playlistName: item.name,
+          musicSource,
+          cadence: preset.targetCadence,
+          tolerance: preset.tolerance,
+          unit: preset.activity === 'cycle' ? 'rpm' : 'spm',
+          preset,
+        })
+      : navigation.navigate('WorkoutSetup', { playlistId: item.id, playlistName: item.name, musicSource });
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +75,7 @@ export default function PlaylistPickerScreen({ navigation }: Props) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>Pick a playlist</Text>
+      <Text accessibilityRole="header" style={styles.header}>Pick a playlist</Text>
       <FlatList
         data={playlists}
         keyExtractor={(item) => item.id}
@@ -67,8 +83,8 @@ export default function PlaylistPickerScreen({ navigation }: Props) {
           // Same workout, no music: Pulse Mode / spoken cues only.
           <Pressable accessibilityRole="button"
             style={styles.row}
-            onPress={() => navigation.navigate('WorkoutSetup', { musicSource: 'none' })}
-            accessibilityHint="Set up a run with no music"
+            onPress={() => (preset ? navigation.navigate('MoveSession', preset) : navigation.navigate('WorkoutSetup', { musicSource: 'none' }))}
+            accessibilityHint={preset ? 'Starts without music' : 'Set up a run with no music'}
           >
             <View style={[styles.art, styles.noMusicArt]}>
               <Ionicons name="pulse" size={24} color={colors.text} />
@@ -82,17 +98,15 @@ export default function PlaylistPickerScreen({ navigation }: Props) {
         renderItem={({ item }) => (
           <Pressable accessibilityRole="button"
             style={styles.row}
-            onPress={() =>
-              navigation.navigate('WorkoutSetup', { playlistId: item.id, playlistName: item.name, musicSource })
-            }
+            onPress={() => choose(item)}
             // The nested "view songs" button isn't reachable with VoiceOver
             // (the row groups its children), so it's offered as an action.
-            accessibilityHint="Sets up a run with this playlist. Actions available: View songs."
+            accessibilityHint={preset ? "Finds the songs that fit your rhythm. Actions available: View songs." : "Sets up a run with this playlist. Actions available: View songs."}
             accessibilityActions={[{ name: 'activate' }, { name: 'viewSongs', label: 'View songs' }]}
             onAccessibilityAction={(e) =>
               e.nativeEvent.actionName === 'viewSongs'
                 ? navigation.navigate('PlaylistTracks', { playlistId: item.id, playlistName: item.name, musicSource })
-                : navigation.navigate('WorkoutSetup', { playlistId: item.id, playlistName: item.name, musicSource })
+                : choose(item)
             }
           >
             {item.imageUrl ? (
@@ -124,7 +138,7 @@ export default function PlaylistPickerScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background, paddingTop: 16 },
   center: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
-  header: { fontSize: 22, fontWeight: '700', color: colors.text, paddingHorizontal: 20, marginBottom: 12 },
+  header: { ...type.display, fontSize: 26, paddingHorizontal: 20, marginBottom: 12 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

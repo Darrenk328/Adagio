@@ -58,7 +58,7 @@ export default function PlaylistTracksScreen({ route }: Props) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>
+      <Text accessibilityRole="header" style={styles.header}>
         {tracks.length} song{tracks.length === 1 ? '' : 's'} · {withBpm} with known tempo
       </Text>
       <FlatList

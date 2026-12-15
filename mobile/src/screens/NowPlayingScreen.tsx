@@ -12,6 +12,7 @@ import { useLiveCadence } from '../cadence/LiveCadenceContext';
 import { usePulseSettings } from '../pulse/PulseSettingsContext';
 import { useWorkoutEngine } from '../workout/useWorkoutEngine';
 import { CueBannerView, PulseZonePanel, zonePanelNumbers } from '../pulse/PulseVisuals';
+import MetronomeIndicator from '../pulse/MetronomeIndicator';
 import { RunStatsCard, LiveCadenceCard } from '../components/WorkoutCards';
 import {
   getPlaybackState,
@@ -65,7 +66,7 @@ function findInQueue(queue: MatchedTrack[], id: string, title: string | null, ar
 }
 
 export default function NowPlayingScreen({ route, navigation }: Props) {
-  const { playlistId, playlistName, musicSource, segments, unit, targetCadence, paceUnit, targetPaceSeconds } =
+  const { playlistId, playlistName, musicSource, segments, unit, targetCadence, paceUnit, targetPaceSeconds, preset } =
     route.params;
   const { accessToken } = useAuth();
   const { accessibility: bigText } = useTextSize();
@@ -113,10 +114,17 @@ export default function NowPlayingScreen({ route, navigation }: Props) {
     accessToken,
     segments,
     targetCadence,
-    tolerance: defaultTolerance,
+    tolerance: preset?.tolerance ?? defaultTolerance,
     unit,
+    // A walk, a ride or a recovery session with matched music: coached as that activity, never above its ceiling.
+    activity: preset?.activity,
+    gentle: preset?.gentle,
+    ceiling: preset?.ceiling,
+    trackRoute: !preset?.indoor,
     paceUnit,
     targetPaceSeconds,
+    // The metronome can follow the playing song's tempo (Settings › Pulse Mode).
+    musicBpm: isPlaying ? currentTrack?.effectiveBpm : null,
     started: deviceStatus === 'ready',
     running: isPlaying && deviceStatus === 'ready',
     isFocused,
@@ -370,7 +378,7 @@ export default function NowPlayingScreen({ route, navigation }: Props) {
     const summary = await engine.finish({ songs: songsRef.current });
     // replace, not navigate: this workout is over, so there's nothing to
     // come "back" to. Done on the summary pops to the playlist picker.
-    navigation.replace('WorkoutSummary', summary);
+    navigation.replace(preset ? 'MoveSummary' : 'WorkoutSummary', summary);
   };
 
   const confirmEndWorkout = () => {
@@ -502,7 +510,8 @@ export default function NowPlayingScreen({ route, navigation }: Props) {
   }
 
   return (
-    <View style={styles.container}>
+    // Magic Tap (two-finger double-tap with VoiceOver) pauses or resumes from anywhere.
+    <View style={styles.container} onMagicTap={() => !isBusy && void togglePause()}>
       {/* Every coaching cue as text, spoken or not — no audio-only alerts. */}
       <CueBannerView banner={engine.cueBanner} />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -523,6 +532,8 @@ export default function NowPlayingScreen({ route, navigation }: Props) {
             style={styles.zonePanel}
           />
         )}
+
+        <MetronomeIndicator status={engine.metronome} />
 
         {/* Compact now-playing header: art beside the text instead of a
             200pt square above it, so the segment and cadence cards fit

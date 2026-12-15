@@ -72,3 +72,36 @@ Phone status flips to "Connected" and publishes live cadence (steps/min
 derived from the workout's cumulative stepCount over a 10 s window,
 EMA-smoothed — HealthKit has no running-cadence quantity type). Stop is
 Watch-driven; the phone never ends a mirrored session itself.
+
+## Swimming (2.0)
+
+A swim is started and run **on the Watch alone**: tap **Swim** on the main
+screen. The phone can't come to the pool, so nothing is mirrored; the Watch
+runs its own swimming `HKWorkoutSession`, taps the stroke rhythm on the wrist,
+saves the workout to Health, and sends a summary to the iPhone afterwards
+(`WCSession.transferUserInfo`, key `adagioSwimSummary`; received by
+`modules/healthkit-cadence/ios/src/WatchStatusBridge.swift`).
+
+- `SwimWorkoutManager.swift`: the session, Water Lock, the gentle defaults
+  (top of the file: **must be reviewed by a licensed physical therapist
+  before release**) and the sender of the summary.
+- `SwimViews.swift`: start screen, in-swim screen, summary.
+- `Core-SwimRhythm.swift`: the stroke-rate and rest-timer arithmetic. A COPY
+  of `modules/adagio-core/ios/src/SwimRhythm.swift`: edit the original, run
+  `sh scripts/sync-core-to-watch.sh`, and test with `swift test` in
+  `modules/adagio-core/ios`.
+- `PulseHaptics.swift`: `setSwimMetronome` and the "rest" / "pushOff" /
+  "lastLap" patterns reuse the running metronome's beat grid.
+
+To look at the swim screens in the simulator without water (Debug builds):
+`xcrun simctl launch <watch> com.darrenkapturski.Adagio.watchkitapp -AdagioSwimDemo active`
+(`main`, `setup`, `active`, `unlocked`, `rest`, `paused` or `summary`).
+
+A real swim session also runs in the watchOS simulator (it feeds made-up
+strokes and laps). The simulator turns Water Lock on but can't hold the
+Digital Crown, so End can't be reached by hand there: launch with
+`-AdagioSwimDebugEndAfter 45` and the swim ends by itself 45 seconds after it
+starts (Debug builds only).
+
+None of this has been in water yet. What needs a pool test is listed in
+`docs/overnight/2.0-move/notes/watch-swim.md`.

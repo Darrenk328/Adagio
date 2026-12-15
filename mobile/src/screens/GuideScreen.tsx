@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { colors } from '../theme/colors';
+import { card, space, type } from '../theme/design';
 import { TITLE_MAX_SCALE, useTextSize } from '../theme/useTextSize';
 import { useAuth } from '../auth/AuthContext';
 import { useSettings } from '../settings/SettingsContext';
@@ -11,6 +12,7 @@ import { useLiveCadence } from '../cadence/LiveCadenceContext';
 import { usePulseSettings } from '../pulse/PulseSettingsContext';
 import { useStrava } from '../strava/StravaContext';
 import { FEATURES } from '../featureFlags';
+import { WELLNESS_DISCLAIMER } from '../safety/copy';
 import type { MainTabParamList } from '../navigation/MainTabs';
 
 type Props = BottomTabScreenProps<MainTabParamList, 'Guide'>;
@@ -83,12 +85,40 @@ export default function GuideScreen({ navigation }: Props) {
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>How to use Adagio</Text>
+        <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>How to use Adagio</Text>
         <Text style={styles.subtitle}>
           Set everything up in Settings once, then start workouts from the Workout tab.
         </Text>
 
-        <Text style={styles.sectionLabel}>1 · Set up (once)</Text>
+        {/* 2.0 Move Your Way: the short version, in plain words, before the running set-up. */}
+        <View style={styles.card} accessible={false}>
+          <Text accessibilityRole="header" style={styles.cardTitle}>
+            Move your way
+          </Text>
+          {[
+            'Open the Move tab and choose Walking, Cycling, Swimming, Strength, Recovery or Running.',
+            'The first time, tap “Measure my rhythm” and move normally for two minutes. That becomes your comfortable rhythm.',
+            'Adagio coaches gently, about once a minute at most, and never above the limit you set.',
+            'Pause or stop whenever you like. Your session is always saved.',
+            'Want larger text and fewer buttons? Settings › Simple view.',
+          ].map((line) => (
+            <View key={line} style={styles.bulletRow}>
+              <Text style={styles.bullet}>•</Text>
+              <Text style={styles.bulletText}>{line}</Text>
+            </View>
+          ))}
+          <Text style={styles.body}>{WELLNESS_DISCLAIMER}</Text>
+          <Pressable accessibilityRole="button" style={styles.action} onPress={openWorkout}>
+            <Text style={styles.actionText}>Go to Move</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.text} />
+          </Pressable>
+        </View>
+
+        <Text accessibilityRole="header" style={styles.sectionLabel}>
+          Running with Adagio
+        </Text>
+
+        <Text accessibilityRole="header" style={styles.sectionLabel}>1 · Set up (once)</Text>
 
         <Step
           number={1}
@@ -132,14 +162,14 @@ export default function GuideScreen({ navigation }: Props) {
           onAction={openSettings}
         />
 
-        <Text style={styles.sectionLabel}>2 · Start a workout</Text>
+        <Text accessibilityRole="header" style={styles.sectionLabel}>2 · Start a workout</Text>
 
         <Step
           number={5}
           title="Start on your iPhone"
           status="unknown"
           steps={[
-            'Workout tab › pick a playlist (or Run without music).',
+            'Move tab › Running › pick a playlist (or Run without music).',
             'Set your target: by cadence, by pace, or intervals › Start.',
             ...(musicSource === 'spotify' ? ['Adagio switches to Spotify for a moment to start the music, then comes back.'] : []),
             ...(cadenceSource === 'garmin'
@@ -148,7 +178,7 @@ export default function GuideScreen({ navigation }: Props) {
                 ? ['Your Apple Watch starts the workout by itself.']
                 : []),
           ]}
-          actionLabel="Go to Workout"
+          actionLabel="Go to Move"
           onAction={openWorkout}
         />
 
@@ -164,7 +194,7 @@ export default function GuideScreen({ navigation }: Props) {
           />
         )}
 
-        <Text style={styles.sectionLabel}>3 · During and after</Text>
+        <Text accessibilityRole="header" style={styles.sectionLabel}>3 · During and after</Text>
 
         <Step
           number={cadenceSource === 'garmin' ? 7 : 6}
@@ -256,26 +286,11 @@ function Step({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 20, paddingBottom: 40 },
-  title: { fontSize: 30, fontWeight: '800', color: colors.text },
-  subtitle: { fontSize: 15, lineHeight: 21, color: colors.textMuted, marginTop: 6 },
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginTop: 24,
-    marginBottom: 4,
-  },
-  card: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    padding: 14,
-    marginTop: 10,
-    backgroundColor: colors.surface,
-  },
+  content: { padding: space.lg, paddingBottom: 40 },
+  title: { ...type.display },
+  subtitle: { ...type.body, color: colors.textMuted, marginTop: space.xs },
+  sectionLabel: { ...type.overline, marginTop: space.xl, marginBottom: space.xs },
+  card: { ...card, marginTop: space.sm },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cardHeaderStacked: { flexWrap: 'wrap' },
   // Grows with the number at Larger Text (a fixed 26 pt circle clipped it).

@@ -9,6 +9,8 @@ import matchRoutes from './routes/match.js';
 import playbackRoutes from './routes/playback.js';
 import stravaRoutes from './routes/strava.js';
 import legalRoutes from './routes/legal.js';
+import importRoutes from './routes/importPlaylist.js';
+import { accountRouter, syncRouter } from './routes/account.js';
 
 const app = express();
 
@@ -44,6 +46,7 @@ app.use('/auth', limiter(30));
 app.use('/match', limiter(60));
 app.use('/playlists/:id/tracks', limiter(60));
 app.use('/strava', limiter(60));
+app.use('/import', limiter(60)); // playlist import: each request asks Deezer + BPM sources about up to 100 songs
 
 app.get('/health', (_req, res) => res.json({ ok: true }));
 app.use(legalRoutes); // /privacy, /support
@@ -53,6 +56,9 @@ app.use('/playlists', playlistRoutes);
 app.use('/match', matchRoutes);
 app.use('/playback', playbackRoutes);
 app.use('/strava', stravaRoutes);
+app.use('/import', importRoutes);
+app.use('/account', accountRouter); // Adagio accounts: answers 503 until ACCOUNT_JWT_SECRET + a database are set
+app.use('/sync', syncRouter); // data sync for signed-in users (same switch)
 
 // Basic error handler so unexpected failures return JSON, not an HTML stack trace.
 app.use((err, _req, res, _next) => {

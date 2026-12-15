@@ -75,6 +75,16 @@ public class GarminCadenceModule: Module {
                     return
                 }
                 guard let payload = message as? [String: Any] else { return }
+                if (payload["type"] as? String) == "swimSummary" {
+                    // A pool swim finished on the watch (2.0; see garmin-watch AdagioSwimSession.mc).
+                    // Only numbers are passed on; anything missing arrives as null.
+                    var swim: [String: Any] = [:]
+                    for key in ["startedAtSec", "durationSec", "poolLengthMeters", "laps", "distanceMeters", "strokes", "avgStrokesPerMin", "targetStrokesPerMin"] {
+                        swim[key] = (payload[key] as? NSNumber).map { $0.doubleValue as Any } ?? NSNull()
+                    }
+                    self.sendEvent("onSwimSummary", swim)
+                    return
+                }
                 if let name = payload["event"] as? String {
                     // Run started / ended on the watch (see AdagioApp.mc).
                     self.sendEvent("onWatchEvent", [
@@ -106,7 +116,7 @@ public class GarminCadenceModule: Module {
         //       | "invalidDevice" | "noDeviceReturned"
         // "ready" is the one that means it's actually safe to receive
         // cadence — see handleCharacteristicsDiscovered below.
-        Events("onConnectionStatusChanged", "onCadenceReceived", "onWatchEvent")
+        Events("onConnectionStatusChanged", "onCadenceReceived", "onWatchEvent", "onSwimSummary")
 
         OnCreate {
             // stateRestorationIdentifier: lets iOS relaunch Adagio in the

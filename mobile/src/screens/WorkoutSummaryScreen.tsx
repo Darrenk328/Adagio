@@ -1,7 +1,9 @@
 import React, { useLayoutEffect, useMemo, useState } from 'react';
+import { RunAnalysisSection } from '../analysis/ui';
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator, Linking } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors, fixed } from '../theme/colors';
+import { card, primaryButton, primaryButtonText, space, type } from '../theme/design';
 import { TITLE_MAX_SCALE, useTextSize } from '../theme/useTextSize';
 import { formatDuration } from '../utils/duration';
 import type { WorkoutStackParamList, CadenceSample } from '../navigation/WorkoutStack';
@@ -20,6 +22,7 @@ const SOURCE_LABEL: Record<string, string> = {
   garmin: 'Garmin Watch',
   healthkit: 'iPhone (HealthKit)',
   appleWatch: 'Apple Watch',
+  bleSensor: 'Bluetooth sensor',
 };
 
 function formatPace(totalSeconds: number): string {
@@ -159,7 +162,7 @@ export default function WorkoutSummaryScreen({ route, navigation }: Props) {
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{fromHistory ? 'Workout' : musicFree ? 'Run complete' : 'Workout complete'}</Text>
+        <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{fromHistory ? 'Workout' : musicFree ? 'Run complete' : 'Workout complete'}</Text>
         <Text style={styles.subtitle}>{playlistName}</Text>
 
         {/* Headline numbers */}
@@ -173,7 +176,11 @@ export default function WorkoutSummaryScreen({ route, navigation }: Props) {
         <Section title="Target">
           {isInterval ? (
             segments!.map((seg, i) => (
-              <Row key={seg.id} label={`${i + 1}. ${seg.label} · ${formatDuration(seg.durationSec)}`} value={`${seg.target} ${unit}`} />
+              <Row
+                key={seg.id}
+                label={`${i + 1}. ${seg.label} · ${seg.distanceMeters != null ? `${Math.round(seg.distanceMeters)} m` : formatDuration(seg.durationSec)}`}
+                value={seg.easy ? 'Easy' : `${seg.target} ${unit}`}
+              />
             ))
           ) : (
             <>
@@ -207,10 +214,13 @@ export default function WorkoutSummaryScreen({ route, navigation }: Props) {
           )}
         </Section>
 
+        {/* 2.0: time in range, drift across the run, cadence over time. */}
+        <RunAnalysisSection record={route.params} />
+
         {/* Run: route map, distance, pace */}
         {hasRunData && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>
               {run.distanceSource === 'gps'
                 ? 'Run · iPhone GPS'
                 : run.distanceSource === 'watch'
@@ -377,7 +387,7 @@ function Hero({ value, label }: { value: string; label: string }) {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
       <View style={styles.card}>{children}</View>
     </View>
   );
@@ -407,8 +417,8 @@ function Row({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 24, paddingBottom: 24 },
-  title: { fontSize: 28, fontWeight: '700', color: colors.text },
+  content: { padding: space.lg, paddingBottom: 24 },
+  title: { ...type.display },
   subtitle: { fontSize: 15, color: colors.textMuted, marginTop: 4, marginBottom: 20 },
   heroRow: { flexDirection: 'row', gap: 12, marginBottom: 8 },
   heroRowStacked: { flexDirection: 'column' },
@@ -438,22 +448,8 @@ const styles = StyleSheet.create({
   // Ink on Strava orange (5.3:1); white was 3.3:1.
   stravaButtonText: { color: fixed.ink, fontSize: 15, fontWeight: '700' },
   mapWrap: { marginBottom: 10 },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textMuted,
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  card: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 4,
-  },
+  sectionTitle: { ...type.overline, marginBottom: space.sm },
+  card: { ...card, paddingHorizontal: space.lg, paddingVertical: 4 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingVertical: 10 },
   rowLabel: { fontSize: 15, color: colors.text, flexShrink: 0, marginRight: 12 },
   rowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
@@ -470,6 +466,6 @@ const styles = StyleSheet.create({
   songTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
   songArtist: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   footer: { padding: 16, paddingBottom: 28, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.background },
-  doneButton: { backgroundColor: colors.primary, paddingVertical: 16, borderRadius: 12, alignItems: 'center' },
-  doneButtonText: { color: colors.primaryText, fontSize: 16, fontWeight: '600' },
+  doneButton: { ...primaryButton },
+  doneButtonText: { ...primaryButtonText },
 });

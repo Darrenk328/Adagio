@@ -20,13 +20,12 @@ import MusicKit
 // data; that assumption was in the project's original notes but isn't
 // something the framework actually provides.
 //
-// Every function below checks #available itself: MusicAuthorization needs
-// iOS 15+, but MusicLibraryRequest (the actual playlist/track fetch)
-// needs iOS 16+ — confirmed by xcodebuild, not assumed. Adagio's actual
-// deployment target is 13.4 (ios/Adagio.xcodeproj), so none of this can
-// be enforced at the pod/build level (see AppleMusic.podspec's comment)
-// — a device below the required version must get a clean "unavailable"
-// error, not a runtime trap on the first MusicKit symbol touched.
+// MusicAuthorization needs iOS 15+, which is Adagio's minimum since 1.2,
+// so it's called directly. MusicLibraryRequest (the actual playlist/track
+// fetch) needs iOS 16+ — confirmed by xcodebuild, not assumed — so those
+// functions still check #available(iOS 16.0, *): an iOS 15 device must get
+// a clean "unavailable" error, not a runtime trap on the first MusicKit
+// symbol touched.
 public class AppleMusicModule: Module {
 
     // Populated by fetchPlaylistTracks — play() looks tracks up here
@@ -40,10 +39,31 @@ public class AppleMusicModule: Module {
     // Stored as [String: Any] rather than [String: MusicKit.Track]: a
     // stored property's type is part of the class's memory layout, which
     // has to compile for every deployment target this app supports
-    // (13.4) — unlike a function, `@available` on the property itself
+    // (15.0) — unlike a function, `@available` on the property itself
     // isn't enough since MusicKit.Track needs iOS 16. Cast with
     // `as? MusicKit.Track` at each iOS-16-gated read/write site instead.
-    private var trackCache: [String: Any] = [:]
+    //
+    // An actor, like artworkCache below: the import screen runs several
+    // catalogue lookups at once, each writing here after its `await`, and a
+    // plain Dictionary isn't safe to mutate from concurrent tasks.
+    private let trackCache = TrackCache()
+
+    /// Remembers catalogue songs for play() and shapes them for JS:
+    /// {id, title, artist, albumArtUrl, durationSec, isrc}.
+    @available(iOS 16.0, *)
+    private func rememberCatalogSongs(_ songs: [Song]) async -> [[String: Any?]] {
+        await trackCache.remember(songs.map { MusicKit.Track.song($0) })
+        return songs.map { song in
+            return [
+                "id": song.id.rawValue,
+                "title": song.title,
+                "artist": song.artistName,
+                "albumArtUrl": song.artwork?.url(width: 300, height: 300)?.absoluteString,
+                "durationSec": song.duration,
+                "isrc": song.isrc,
+            ]
+        }
+    }
 
     // Artwork bytes fetched via MusicDataRequest, keyed by the "musicKit://"
     // URL string itself — many tracks share one album's artwork, so this
@@ -59,7 +79,6 @@ public class AppleMusicModule: Module {
         // Mirrors MusicAuthorization.Status as a string so the JS side
         // doesn't need to know about the native enum.
         Function("currentAuthorizationStatus") { () -> String in
-            guard #available(iOS 15.0, *) else { return "unavailable" }
             return Self.statusString(MusicAuthorization.currentStatus)
         }
 
@@ -68,7 +87,6 @@ public class AppleMusicModule: Module {
         // user to Settings themselves. Mirrors AppleMusicAuthManager's
         // documented behavior.
         AsyncFunction("authorize") { () -> String in
-            guard #available(iOS 15.0, *) else { return "unavailable" }
             let status = await MusicAuthorization.request()
             return Self.statusString(status)
         }
@@ -99,8 +117,49 @@ public class AppleMusicModule: Module {
             // tracks — the relationship has to be loaded explicitly.
             let detailed = try await playlist.with(.tracks)
             guard let tracks = detailed.tracks else { return [] }
-            for track in tracks { self.trackCache[track.id.rawValue] = track }
+            await self.trackCache.remember(Array(tracks))
             return await self.serializeAll(Array(tracks), using: self.serialize)
+        }
+
+        // MARK: Catalogue lookups (playlist import)
+        //
+        // Songs found here are remembered in trackCache, so play() can start
+        // them by id exactly like playlist tracks. Needs an Apple Music
+        // subscription to actually play; the lookups themselves only need
+        // the runner to have allowed Apple Music access.
+
+        // Apple Music catalogue songs with this ISRC (the recording's
+        // worldwide id). Usually one; several when the same recording is on
+        // more than one album. [] when Apple Music doesn't have it.
+        AsyncFunction("catalogSongsByIsrc") { (isrc: String) -> [[String: Any?]] in
+            guard #available(iOS 16.0, *) else { throw MusicKitUnavailableError() }
+            let request = MusicCatalogResourceRequest<Song>(matching: \.isrc, equalTo: isrc)
+            let response = try await request.response()
+            return await self.rememberCatalogSongs(Array(response.items))
+        }
+
+        // Text search of the Apple Music catalogue: the fallback when a song
+        // has no ISRC or Apple has none for it.
+        AsyncFunction("searchCatalog") { (term: String, limit: Int?) -> [[String: Any?]] in
+            guard #available(iOS 16.0, *) else { throw MusicKitUnavailableError() }
+            var request = MusicCatalogSearchRequest(term: term, types: [Song.self])
+            request.limit = min(max(limit ?? 8, 1), 25)
+            let response = try await request.response()
+            return await self.rememberCatalogSongs(Array(response.songs))
+        }
+
+        // Looks songs up again by their catalogue ids (a saved imported
+        // playlist, after the app was restarted) so play() can start them.
+        AsyncFunction("catalogSongsByIds") { (ids: [String]) -> [[String: Any?]] in
+            guard #available(iOS 16.0, *) else { throw MusicKitUnavailableError() }
+            var found: [Song] = []
+            // The catalogue accepts a limited number of ids per request.
+            for start in stride(from: 0, to: ids.count, by: 100) {
+                let chunk = ids[start..<min(start + 100, ids.count)].map { MusicItemID($0) }
+                let request = MusicCatalogResourceRequest<Song>(matching: \.id, memberOf: chunk)
+                found += Array(try await request.response().items)
+            }
+            return await self.rememberCatalogSongs(found)
         }
 
         // Playback: unlike Spotify Connect (a REST API controlling a
@@ -118,7 +177,7 @@ public class AppleMusicModule: Module {
         // test; playlist-track ids just don't resolve that way.)
         AsyncFunction("play") { (trackIds: [String]) -> Void in
             guard #available(iOS 16.0, *) else { throw MusicKitUnavailableError() }
-            let tracks = trackIds.compactMap { self.trackCache[$0] as? MusicKit.Track }
+            let tracks = await self.trackCache.tracks(for: trackIds)
             guard !tracks.isEmpty else { throw PlaylistNotFoundError(playlistId: trackIds.joined(separator: ",")) }
 
             // ApplicationMusicPlayer is this app's own playback: to keep
@@ -163,7 +222,6 @@ public class AppleMusicModule: Module {
         }
     }
 
-    @available(iOS 15.0, *)
     private static func statusString(_ status: MusicAuthorization.Status) -> String {
         switch status {
         case .authorized: return "authorized"
@@ -273,6 +331,24 @@ actor ArtworkCache {
 
     func set(_ key: String, _ value: String?) {
         storage.updateValue(value, forKey: key)
+    }
+}
+
+// Safe for concurrent access, for the same reason as ArtworkCache above.
+// Values are stored as `Any` because MusicKit.Track needs iOS 16 and a
+// stored property can't be gated on availability; the methods can.
+actor TrackCache {
+    private var storage: [String: Any] = [:]
+
+    @available(iOS 16.0, *)
+    func remember(_ tracks: [MusicKit.Track]) {
+        for track in tracks { storage[track.id.rawValue] = track }
+    }
+
+    /// The remembered tracks for these ids, in the same order (unknown ids are skipped).
+    @available(iOS 16.0, *)
+    func tracks(for ids: [String]) -> [MusicKit.Track] {
+        ids.compactMap { storage[$0] as? MusicKit.Track }
     }
 }
 

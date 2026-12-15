@@ -25,6 +25,18 @@ export type PulseSettings = {
   metronome: MetronomeMode;
   /** Beat on every step instead of every other step (one foot). */
   metronomeEveryStep: boolean;
+  /**
+   * While Adagio plays a song with a known tempo, the beat follows the
+   * song's tempo instead of the target cadence, so taps don't slide in and
+   * out of time with the music.
+   */
+  beatFollowsMusic: boolean;
+  /** A soft tick on each beat (iPhone). Unlike vibration, it works with the phone locked. */
+  metronomeSound: boolean;
+  /** Experimental: nudge the beat so it lands on the runner's steps (phone in a pocket). */
+  beatFootfallSync: boolean;
+  /** Timing nudge for every beat, in ms: positive = later, negative = earlier. */
+  timingNudgeMs: number;
   /** Full-screen colour states on the phone and watch. */
   visuals: boolean;
   /** Spoken cues while Pulse Mode is on. With Pulse Mode off, cues are always spoken as before. */
@@ -43,6 +55,10 @@ export const DEFAULT_PULSE_SETTINGS: PulseSettings = {
   backOnTarget: true,
   metronome: 'off',
   metronomeEveryStep: false,
+  beatFollowsMusic: true,
+  metronomeSound: false,
+  beatFootfallSync: false,
+  timingNudgeMs: 0,
   visuals: true,
   spokenCues: false,
   keepScreenOn: false,
@@ -53,10 +69,17 @@ export const DEFAULT_PULSE_SETTINGS: PulseSettings = {
 /** Beats in a guide burst. */
 export const GUIDE_BEATS = 8;
 
-/** Milliseconds between metronome beats at this cadence. */
+/** Largest Timing nudge either way, in ms. */
+export const NUDGE_LIMIT_MS = 150;
+
+/**
+ * Milliseconds between metronome beats at this cadence. Exact on purpose:
+ * rounding 352.94 ms (170 spm) to 353 made the beat run 0.3 s late over a
+ * 30-minute run.
+ */
 export function beatIntervalMs(targetSpm: number, everyStep: boolean): number {
   const beatsPerMinute = everyStep ? targetSpm : targetSpm / 2;
-  return Math.round(60_000 / beatsPerMinute);
+  return 60_000 / beatsPerMinute;
 }
 
 type PulseSettingsState = {
@@ -76,6 +99,8 @@ function parse(stored: string | null): PulseSettings {
     const raw = JSON.parse(stored);
     const merged = { ...DEFAULT_PULSE_SETTINGS, ...(raw && typeof raw === 'object' ? raw : {}) };
     if (!['off', 'guide', 'continuous'].includes(merged.metronome)) merged.metronome = 'off';
+    const nudge = Number(merged.timingNudgeMs);
+    merged.timingNudgeMs = Number.isFinite(nudge) ? Math.max(-NUDGE_LIMIT_MS, Math.min(NUDGE_LIMIT_MS, Math.round(nudge))) : 0;
     return merged;
   } catch {
     return DEFAULT_PULSE_SETTINGS;

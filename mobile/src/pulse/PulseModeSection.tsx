@@ -7,6 +7,8 @@ import { useTextSize } from '../theme/useTextSize';
 import { useSettings } from '../settings/SettingsContext';
 import { usePulseSettings, type MetronomeMode, type PulseSettings } from './PulseSettingsContext';
 import PulseOnboarding from './PulseOnboarding';
+import { card, space, type } from '../theme/design';
+import { TimingNudgeControl } from './MetronomeIndicator';
 import { DEVICE_LABEL, deviceForSource } from './patterns';
 
 const METRONOME_OPTIONS: { mode: MetronomeMode; label: string }[] = [
@@ -37,7 +39,7 @@ export default function PulseModeSection() {
 
   return (
     <>
-      <Text style={styles.sectionLabel}>Pulse Mode</Text>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>Pulse Mode</Text>
       <View style={styles.card}>
         <ToggleRow
           label="Pulse Mode"
@@ -85,12 +87,38 @@ export default function PulseModeSection() {
             </View>
             <Text style={styles.hint}>{metronomeHint(pulse, device === 'appleWatch')}</Text>
             {pulse.metronome !== 'off' && (
-              <ToggleRow
-                label="Beat on every step"
-                value={pulse.metronomeEveryStep}
-                onChange={(v) => updatePulse({ metronomeEveryStep: v })}
-                hint="Off: one beat every other step (one foot), which is calmer."
-              />
+              <>
+                <ToggleRow
+                  label="Beat on every step"
+                  value={pulse.metronomeEveryStep}
+                  onChange={(v) => updatePulse({ metronomeEveryStep: v })}
+                  hint="Off: one beat every other step (one foot), which is calmer."
+                />
+                <ToggleRow
+                  label="Beat follows the music"
+                  value={pulse.beatFollowsMusic}
+                  onChange={(v) => updatePulse({ beatFollowsMusic: v })}
+                  hint="On this iPhone, while Adagio plays a song, the beat keeps the song’s tempo instead of your exact target, so the two don’t slide apart."
+                />
+                <ToggleRow
+                  label="Metronome sound (beta)"
+                  value={pulse.metronomeSound}
+                  onChange={(v) => updatePulse({ metronomeSound: v })}
+                  hint="A soft tick on each beat from this iPhone. Unlike vibration, it keeps going with the phone locked."
+                />
+                <ToggleRow
+                  label="Footfall sync (experimental)"
+                  value={pulse.beatFootfallSync}
+                  onChange={(v) => updatePulse({ beatFootfallSync: v })}
+                  hint="Continuous beat on this iPhone only: nudges the beat by up to 3% so it lands on your steps. Carry the phone in a pocket or waistband. The music itself isn’t changed (for that, use My music files)."
+                />
+                <View style={styles.nudge}>
+                  <TimingNudgeControl />
+                  <Text style={styles.hint}>
+                    During a run, tap the “Metronome on” label to line the beat up by tapping along.
+                  </Text>
+                </View>
+              </>
             )}
 
             <ToggleRow
@@ -168,18 +196,11 @@ function ToggleRow({
 
 // Matches SettingsScreen's section/card look.
 const styles = StyleSheet.create({
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  card: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 16 },
+  sectionLabel: { ...type.overline, marginTop: space.xl, marginBottom: space.sm },
+  card: { ...card },
   where: { fontSize: 13, lineHeight: 18, color: colors.text, marginTop: 4, marginBottom: 4 },
   toggleBlock: { marginTop: 10 },
+  nudge: { marginTop: 16 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   toggleLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
   toggleRowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },

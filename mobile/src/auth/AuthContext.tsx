@@ -14,7 +14,9 @@ import { FEATURES } from '../featureFlags';
 // 'none' = the runner chose "Run without music" on the Login screen: no
 // service connected, but they're in. Workouts then skip playlists and go
 // straight to RunScreen (Pulse Mode's music-free path).
-export type MusicSource = 'spotify' | 'appleMusic' | 'none' | null;
+// 'local' = the runner's own files (modules/local-music). It is chosen per
+// run, not at sign-in, so AuthContext itself never holds it.
+export type MusicSource = 'spotify' | 'appleMusic' | 'local' | 'none' | null;
 
 type AuthState = {
   accessToken: string | null;

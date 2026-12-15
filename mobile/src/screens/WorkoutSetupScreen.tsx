@@ -1,7 +1,9 @@
+import { BIKE_SENSOR_NEEDED } from '../sport/sport';
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, ScrollView } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors } from '../theme/colors';
+import { primaryButton, primaryButtonText, space, type } from '../theme/design';
 import { useTextSize } from '../theme/useTextSize';
 import KeyboardDoneBar from '../components/KeyboardDoneBar';
 import { parsePaceString, estimateCadenceFromPace, PaceUnit } from '../utils/paceToCadence';
@@ -27,7 +29,7 @@ export default function WorkoutSetupScreen({ route, navigation }: Props) {
   const { playlistId, playlistName, musicSource } = route.params;
   // No playlist: start straight into RunScreen (no song matching).
   const musicFree = musicSource === 'none' || !playlistId;
-  const { defaultTolerance } = useSettings();
+  const { defaultTolerance, cadenceSource } = useSettings();
   const { accessibility } = useTextSize();
   const { accessToken } = useAuth();
 
@@ -168,7 +170,13 @@ export default function WorkoutSetupScreen({ route, navigation }: Props) {
   // Single/Intervals and Running/Cycling toggles.
   const sharedHeader = (
     <View>
-      <Text style={styles.header}>{musicFree ? 'Run without music' : playlistName}</Text>
+      <Text accessibilityRole="header" style={styles.header}>{musicFree ? 'Companion run' : playlistName}</Text>
+      {musicFree && (
+        <Text style={styles.companionNote}>
+          Works alongside any music app, or with no music. Start your music there first; Adagio coaches from your
+          measured cadence and mixes its cues on top. Song matching needs Apple Music or your own files.
+        </Text>
+      )}
 
       <View style={[styles.modeSwitch, accessibility && styles.stacked]}>
         <Pressable accessibilityRole="button"
@@ -212,6 +220,14 @@ export default function WorkoutSetupScreen({ route, navigation }: Props) {
           {!FEATURES.cycling && <Text style={styles.comingSoon}>Coming soon</Text>}
         </Pressable>
       </View>
+
+      {activity === 'cycling' && (
+        <Text style={styles.companionNote}>
+          {cadenceSource === 'bleSensor'
+            ? 'Cadence comes from your Bluetooth crank sensor, in pedal turns a minute (RPM). Cues pause while you coast.'
+            : BIKE_SENSOR_NEEDED + ' Choose “Bluetooth sensor” under Settings › Cadence source and pair it there.'}
+        </Text>
+      )}
 
       {activity === 'running' && (
         <View style={[styles.unitRow, accessibility && styles.unitRowStacked]}>
@@ -342,9 +358,10 @@ export default function WorkoutSetupScreen({ route, navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  companionNote: { fontSize: 14, lineHeight: 20, color: colors.textMuted, marginBottom: 16 },
   container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 24, paddingBottom: 48 },
-  header: { fontSize: 22, fontWeight: '700', color: colors.text, marginBottom: 24 },
+  content: { padding: space.lg, paddingBottom: 48 },
+  header: { ...type.display, fontSize: 26, marginBottom: space.lg },
   modeSwitch: {
     flexDirection: 'row',
     backgroundColor: colors.border,
@@ -387,13 +404,7 @@ const styles = StyleSheet.create({
   inputError: { borderColor: colors.danger },
   errorText: { fontSize: 12, color: colors.danger, marginTop: 6 },
   hint: { fontSize: 12, color: colors.textMuted, marginTop: 6, lineHeight: 17 },
-  button: {
-    backgroundColor: colors.secondary,
-    paddingVertical: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 32,
-  },
-  buttonText: { color: colors.primaryText, fontSize: 16, fontWeight: '600' },
+  button: { ...primaryButton, backgroundColor: colors.secondary, marginTop: 32 },
+  buttonText: { ...primaryButtonText },
   buttonDisabled: { opacity: 0.6 },
 });

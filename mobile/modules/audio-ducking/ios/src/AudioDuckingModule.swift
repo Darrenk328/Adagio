@@ -17,8 +17,25 @@ import ExpoModulesCore
 /// music is on another device (speaker, computer) and the caller falls back
 /// to Spotify Connect's volume control instead.
 public class AudioDuckingModule: Module {
+    private let voice = CueVoice()
+
     public func definition() -> ModuleDefinition {
         Name("AudioDucking")
+
+        // A spoken cue at its own loudness (2.0: "voice loudness" in
+        // Settings, separate from the music). expo-speech has no volume on
+        // iOS, so cues quieter than full go through here instead. rate is in
+        // expo-speech's terms (1 = normal). Resolves when the cue has
+        // finished or been stopped.
+        AsyncFunction("speak") { (text: String, rate: Double, volume: Double, promise: Promise) in
+            DispatchQueue.main.async {
+                self.voice.speak(text, rate: rate, volume: volume) { promise.resolve(nil) }
+            }
+        }
+
+        AsyncFunction("stopSpeaking") { () -> Void in
+            DispatchQueue.main.async { self.voice.stop() }
+        }
 
         AsyncFunction("beginDuck") { () -> [String: Any] in
             let session = AVAudioSession.sharedInstance()
@@ -39,8 +56,18 @@ public class AudioDuckingModule: Module {
         // under it would fail or stop it. Either way the category goes back
         // to plain .playback so the app's music isn't left in voice-prompt
         // mode with duckOthers.
-        AsyncFunction("endDuck") { (deactivate: Bool) -> Void in
+        //
+        // keepMixing: true while the metronome click is playing through this
+        // app's audio engine. Deactivating the session would cut the click
+        // (or fail and leave the music quiet), and a non-mixing category on
+        // a live session can pause the other app's music. So: stay active,
+        // and go back to a mixing playback session, which ends the ducking.
+        AsyncFunction("endDuck") { (deactivate: Bool, keepMixing: Bool?) -> Void in
             let session = AVAudioSession.sharedInstance()
+            if keepMixing == true {
+                try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+                return
+            }
             if deactivate {
                 do {
                     try session.setActive(false, options: .notifyOthersOnDeactivation)
@@ -59,5 +86,47 @@ public class AudioDuckingModule: Module {
             }
             try? session.setCategory(.playback, mode: .default, options: [])
         }
+    }
+}
+
+/// One cue at a time, spoken at a chosen loudness. Main thread only.
+final class CueVoice: NSObject, AVSpeechSynthesizerDelegate {
+    private let synthesizer = AVSpeechSynthesizer()
+    private var onEnd: (() -> Void)?
+
+    override init() {
+        super.init()
+        synthesizer.delegate = self
+    }
+
+    func speak(_ text: String, rate: Double, volume: Double, onEnd: @escaping () -> Void) {
+        // A new cue replaces one still being spoken; the old one's caller is told it ended.
+        if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
+        finish()
+        let utterance = AVSpeechUtterance(string: text)
+        let wanted = Float(rate) * AVSpeechUtteranceDefaultSpeechRate
+        utterance.rate = min(max(wanted, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
+        utterance.volume = Float(min(max(volume, 0.05), 1))
+        self.onEnd = onEnd
+        synthesizer.speak(utterance)
+    }
+
+    func stop() {
+        if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
+        finish()
+    }
+
+    private func finish() {
+        let done = onEnd
+        onEnd = nil
+        done?()
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        finish()
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        finish()
     }
 }

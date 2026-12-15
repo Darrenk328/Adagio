@@ -4,6 +4,8 @@
 // in mobile/.env.local (gitignored) and restart Metro with `-c`; Expo inlines
 // EXPO_PUBLIC_* values when Metro starts. Delete that line to go back.
 export const HOSTED_BACKEND_URL = 'https://adagio-darren.onrender.com';
+/** The privacy policy page (served by the backend). */
+export const PRIVACY_URL = `${HOSTED_BACKEND_URL}/privacy`;
 export const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || HOSTED_BACKEND_URL;
 
 // Public store listings (both live since 1.0).

@@ -29,7 +29,7 @@ import HealthKit
 /// their real types for the same class-layout reason modules/apple-music's
 /// trackCache is `[String: Any]`: a stored property's type is part of
 /// this class's memory layout, which has to compile for every deployment
-/// target this app supports (13.4) — `@available` on the property alone
+/// target this app supports (15.0) — `@available` on the property alone
 /// isn't enough. Every function checks #available and casts with `as?`
 /// inside that guard.
 public class HealthKitCadenceModule: Module {
@@ -87,7 +87,8 @@ public class HealthKitCadenceModule: Module {
         Name("HealthKitCadenceModule")
 
         // status: "idle" | "tracking" | "stopped" | "error" | "unavailable"
-        Events("onStatusChanged", "onCadenceReceived")
+        // onSwimSummary: one finished swim from the Watch (see index.ts SwimSummary).
+        Events("onStatusChanged", "onCadenceReceived", "onSwimSummary")
 
         // Arms mirrored-session observation as soon as the app launches —
         // not on-demand from JS. Apple's own guidance: call this early,
@@ -99,6 +100,27 @@ public class HealthKitCadenceModule: Module {
         // starts mirroring one over.
         OnCreate {
             self.startObservingMirroredSessions()
+            // Swims are run on the Watch with the phone out of reach; each
+            // summary is delivered later over WatchConnectivity. Listen from
+            // launch so a summary that woke the app isn't missed. It is also
+            // kept in UserDefaults until JS takes it (SwimSummaryStore).
+            WatchStatusBridge.shared.onSwimSummary = { [weak self] summary in
+                self?.sendEvent("onSwimSummary", summary)
+            }
+            WatchStatusBridge.shared.activateForIncomingTransfers()
+        }
+
+        // Swim summaries that arrived while no JS listener was there to take
+        // them (app launched in the background, or before a screen subscribed).
+        // Returns them oldest first and forgets them.
+        AsyncFunction("consumePendingSwimSummaries") { () -> [[String: Any]] in
+            SwimSummaryStore.consumeAll()
+        }
+
+        // Called by index.ts after an onSwimSummary listener has run, so the
+        // same swim isn't handed out again by consumePendingSwimSummaries.
+        AsyncFunction("acknowledgeSwimSummary") { (startedAtMs: Double) -> Void in
+            SwimSummaryStore.remove(startedAtMs: startedAtMs)
         }
 
         Function("isHealthDataAvailable") { () -> Bool in
@@ -111,11 +133,6 @@ public class HealthKitCadenceModule: Module {
         // share (write) access exists, not a guarantee readings follow.
         AsyncFunction("requestAuthorization") { () -> Void in
             // The async requestAuthorization(toShare:read:) overload needs
-            // iOS 15+ — moot in practice since start() already requires
-            // iOS 26, but this class isn't @available-gated as a whole
-            // (Expo instantiates it unconditionally), so the 13.4
-            // deployment target still needs this guard to compile.
-            guard #available(iOS 15.0, *) else { throw HealthKitVersionUnavailableError() }
             guard HKHealthStore.isHealthDataAvailable() else {
                 throw HealthUnavailableError()
             }

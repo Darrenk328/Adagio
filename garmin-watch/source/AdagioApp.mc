@@ -20,6 +20,11 @@ import Toybox.Time;
 // Connect like a native Run, and ride Garmin Connect's own Strava sync.
 // The :name is the attribution lever we control: it becomes the activity
 // title in Garmin Connect.
+//
+// Pool swim: the app still opens straight into a run. A swimmer chooses
+// Swim from the run screen in the first minute (AdagioDelegate.offerSwim);
+// the run is then closed by closeRunForSwim() and AdagioSwimSession takes
+// over with its own recording. Nothing in the run path changes otherwise.
 class AdagioApp extends Application.AppBase {
 
     // Anything shorter is an accidental open or a test, not a run: it's
@@ -70,6 +75,17 @@ class AdagioApp extends Application.AppBase {
         // going (the runner started on the watch), it asks them to set one
         // up. Harmless when the phone started it (it ignores this then).
         Communications.transmit({ "event" => "started" }, null, mTransmitListener);
+
+        // A swim summary the phone never confirmed (it was out of range at
+        // the pool) is offered again. Caught so that nothing about swimming
+        // can ever stop a run from starting.
+        try {
+            if (AdagioSwim.supported()) {
+                AdagioSwim.sendPending();
+            }
+        } catch (e) {
+            System.println("Adagio: a waiting swim summary could not be sent: " + e.getErrorMessage());
+        }
     }
 
     function onPosition(info as Position.Info) as Void {
@@ -95,6 +111,11 @@ class AdagioApp extends Application.AppBase {
 
     private function handlePhoneMessage(data) as Void {
         if (!(data instanceof Dictionary)) {
+            return;
+        }
+        if (AdagioSwim.active) {
+            // Swimming: the run is closed. Targets, Pulse cues and "stop"
+            // belong to a phone run and must not buzz or end the swim.
             return;
         }
         if ("stop".equals(data["command"])) {
@@ -212,9 +233,37 @@ class AdagioApp extends Application.AppBase {
         System.exit();
     }
 
+    // ---- Pool swim ----
+
+    // Whether Swim can be chosen right now: only on watches that support it,
+    // and only in the run's first minute, while Back would still discard the
+    // run without asking. After that the run is a real run and stays one.
+    function swimOfferable() as Boolean {
+        return !mEnding && mSession != null && isShortRun() && !AdagioSwim.active && AdagioSwim.supported();
+    }
+
+    // The swimmer pressed START on the swim start screen: close the run that
+    // began when the app opened, so the swim can record (one recording at a
+    // time). The phone is told the way an accidental open is ("short"): it
+    // stops using the watch as a cadence source and keeps any workout of
+    // its own going.
+    function closeRunForSwim() as Void {
+        if (mEnding) {
+            return;
+        }
+        mEnding = true; // the run is over: nothing else may end it again
+        finish(false);
+        Communications.transmit({ "event" => "ended", "saved" => false, "reason" => "short" }, null,
+            mTransmitListener);
+    }
+
     function onStop(state as Dictionary?) as Void {
         // Closed by the system or by exiting: keep anything a minute or longer.
         finish(true);
+        var swim = AdagioSwim.session;
+        if (swim != null) {
+            swim.finish(true);
+        }
     }
 
     function getInitialView() as [Views] or [Views, InputDelegates] {

@@ -9,14 +9,14 @@ Pod::Spec.new do |s|
   s.homepage       = 'https://github.com/Darrenk328/Adagio-Darren'
   s.license        = 'MIT'
   s.author         = 'Adagio'
-  # Must stay at or below Adagio's actual deployment target (13.4,
+  # Must stay at or below Adagio's actual deployment target (15.0,
   # ios/Adagio.xcodeproj's IPHONEOS_DEPLOYMENT_TARGET) — see
   # AppleMusic.podspec's comment for what happens if a pod's platform
   # exceeds it (CocoaPods silently drops the whole pod, no error).
   # HKWorkoutSession/HKLiveWorkoutBuilder themselves are much older than
-  # 13.4, so this isn't the live constraint MusicKit was; kept explicit
+  # iOS 15, so this isn't the live constraint MusicKit was; kept explicit
   # for consistency with the other local modules.
-  s.platforms      = { :ios => '13.4' }
+  s.platforms      = { :ios => '15.0' }
   s.source         = { :git => 'https://github.com/Darrenk328/Adagio-Darren' }
   s.static_framework = true
 

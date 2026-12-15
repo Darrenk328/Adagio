@@ -10,10 +10,44 @@ const RECCOBEATS_URL = 'https://api.reccobeats.com/v1/track';
 // In-memory cache keyed by "artist|title" (lowercased). Good enough for an
 // MVP single-instance server; swap for Redis/SQLite if this needs to survive
 // restarts or run across multiple instances.
+//
+// The keys come from whatever callers send, so the cache is capped: past
+// MAX_BPM_CACHE_ENTRIES the entry that has gone longest without being used
+// is dropped (a Map keeps insertion order, and a read moves its entry to
+// the end). Very long keys are not cached at all.
+export const MAX_BPM_CACHE_ENTRIES = 5000;
+const MAX_CACHE_KEY_LENGTH = 400;
 const cache = new Map();
+
+/** Give up on one outside request after this long. */
+export const BPM_REQUEST_TIMEOUT_MS = 8000;
 
 function cacheKey(artist, title) {
   return `${artist}|${title}`.toLowerCase();
+}
+
+function cacheGet(key) {
+  const value = cache.get(key);
+  cache.delete(key);
+  cache.set(key, value);
+  return value;
+}
+
+function cacheSet(key, value) {
+  if (key.length > MAX_CACHE_KEY_LENGTH) return;
+  cache.delete(key);
+  while (cache.size >= MAX_BPM_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+  cache.set(key, value);
+}
+
+// A failure that says nothing about the song: the service could not be
+// reached, took too long, is rate-limiting us (429) or is broken (5xx).
+// Only an answer from the service itself (for example a 404) counts as a
+// real "we don't have it".
+function isTransientFailure(err) {
+  const status = err?.response?.status;
+  if (typeof status !== 'number') return true; // network error or timeout: no answer at all
+  return status === 429 || status >= 500;
 }
 
 // Apple Music library metadata (and some Spotify credits) carry noise these
@@ -50,8 +84,9 @@ function looksLikeSpotifyId(id) {
 
 // One raw request to GetSongBPM. Returns { bpm, data } so callers can log
 // the raw response on a miss without a second network round-trip.
-async function querySongBpm(artist, title) {
-  const { data } = await axios.get(GETSONGBPM_URL, {
+async function querySongBpm(artist, title, http = axios) {
+  const { data } = await http.get(GETSONGBPM_URL, {
+    timeout: BPM_REQUEST_TIMEOUT_MS,
     params: {
       api_key: process.env.GETSONGBPM_API_KEY,
       type: 'both',
@@ -66,8 +101,9 @@ async function querySongBpm(artist, title) {
 // One raw request to TheAudioDB. Verified live (curl) before writing this:
 // the tempo field is `intTempo`, a numeric string, on searchtrack.php's
 // first result.
-async function queryTheAudioDb(artist, title) {
-  const { data } = await axios.get(THEAUDIODB_URL, {
+async function queryTheAudioDb(artist, title, http = axios) {
+  const { data } = await http.get(THEAUDIODB_URL, {
+    timeout: BPM_REQUEST_TIMEOUT_MS,
     params: { s: artist, t: title },
   });
   const match = data?.track?.[0];
@@ -82,12 +118,12 @@ async function queryTheAudioDb(artist, title) {
 // ReccoBeats' own internal id, a second fetches audio features from that.
 // So this is Spotify-track-only — no help for Apple Music tracks, which
 // don't have a Spotify id at all.
-async function queryReccoBeats(spotifyId) {
-  const { data: searchData } = await axios.get(RECCOBEATS_URL, { params: { ids: spotifyId } });
+async function queryReccoBeats(spotifyId, http = axios) {
+  const { data: searchData } = await http.get(RECCOBEATS_URL, { timeout: BPM_REQUEST_TIMEOUT_MS, params: { ids: spotifyId } });
   const recTrack = searchData?.content?.[0];
   if (!recTrack?.id) return { bpm: null, data: searchData };
 
-  const { data: featuresData } = await axios.get(`${RECCOBEATS_URL}/${recTrack.id}/audio-features`);
+  const { data: featuresData } = await http.get(`${RECCOBEATS_URL}/${recTrack.id}/audio-features`, { timeout: BPM_REQUEST_TIMEOUT_MS });
   const bpm = featuresData?.tempo ? Number(featuresData.tempo) : null;
   return { bpm, data: featuresData };
 }
@@ -101,35 +137,64 @@ async function queryReccoBeats(spotifyId) {
  * "unknown tempo" rather than fail the whole request.
  */
 export async function lookupBpm(artist, title, id) {
+  return (await lookupBpmDetailed(artist, title, id)).bpm;
+}
+
+/**
+ * Same lookup as lookupBpm, but also says which source the number came
+ * from: { bpm, source } with source 'getsongbpm' | 'theaudiodb' |
+ * 'reccobeats' | null.
+ *
+ * Options (used by playlist import):
+ *   store: false - don't save the answer in the cache. YouTube's rules say
+ *                  data that came from YouTube must not be kept, and the
+ *                  cache key is the artist and title.
+ *   http         - stand-in for axios, so tests never touch the network.
+ */
+export async function lookupBpmDetailed(artist, title, id, { store = true, http = axios } = {}) {
   const key = cacheKey(artist, title);
-  if (cache.has(key)) return cache.get(key);
+  if (cache.has(key)) return cacheGet(key);
 
   const cleanedTitle = cleanTitle(title);
   const cleanedArtist = cleanArtist(artist);
   const isCleaned = cleanedTitle !== title || cleanedArtist !== artist;
 
   const attempts = [
-    () => querySongBpm(artist, title),
-    isCleaned ? () => querySongBpm(cleanedArtist, cleanedTitle) : null,
-    () => queryTheAudioDb(artist, title),
-    isCleaned ? () => queryTheAudioDb(cleanedArtist, cleanedTitle) : null,
-    looksLikeSpotifyId(id) ? () => queryReccoBeats(id) : null,
+    ['getsongbpm', () => querySongBpm(artist, title, http)],
+    isCleaned ? ['getsongbpm', () => querySongBpm(cleanedArtist, cleanedTitle, http)] : null,
+    ['theaudiodb', () => queryTheAudioDb(artist, title, http)],
+    isCleaned ? ['theaudiodb', () => queryTheAudioDb(cleanedArtist, cleanedTitle, http)] : null,
+    looksLikeSpotifyId(id) ? ['reccobeats', () => queryReccoBeats(id, http)] : null,
   ].filter(Boolean);
 
-  let bpm = null;
+  let result = { bpm: null, source: null };
+  let sawTransientFailure = false;
 
-  for (const attempt of attempts) {
+  for (const [source, attempt] of attempts) {
     try {
-      ({ bpm } = await attempt());
-      if (bpm !== null) break;
-    } catch {
+      const { bpm } = await attempt();
+      if (bpm !== null) {
+        result = { bpm, source };
+        break;
+      }
+    } catch (err) {
       // A source erroring (rate limit, no-result-as-error-payload, etc.)
       // just means "try the next one" — unknown BPM is a normal outcome.
+      if (isTransientFailure(err)) sawTransientFailure = true;
     }
   }
 
-  cache.set(key, bpm);
-  return bpm;
+  // "No BPM" is only remembered when every source really answered. If one
+  // was unreachable, slow or rate-limiting, the song is asked about again
+  // next time instead of being stuck as "unknown" until the server restarts.
+  const settled = result.bpm !== null || !sawTransientFailure;
+  if (store && settled) cacheSet(key, result);
+  return result;
+}
+
+/** How many songs are in the BPM cache (for tests). */
+export function bpmCacheSize() {
+  return cache.size;
 }
 
 /**

@@ -3,19 +3,20 @@
  */
 export const FEATURES = {
   /**
-   * Cycling workouts (RPM targets). Off until there's a real cycling-RPM
-   * cadence source: every live source today (Garmin watch app, Apple Watch,
-   * iPhone HealthKit) reports running steps per minute, so a cycling
-   * workout would compare steps/min against an RPM target and nudge
-   * nonsense. The cycling code (RPM units, presets, interval targets) is
-   * kept intact behind this flag.
+   * Cycling workouts (RPM targets). A beta in 1.3; a full activity from 2.0
+   * "Move Your Way" (indoor and outdoor, gentle and standard, plans, and a
+   * phone-on-leg estimate for riders with no sensor). The Bluetooth
+   * sensor cadence source (Settings › Cadence source) reads real crank RPM
+   * from a Cycling Speed and Cadence sensor. The other sources (Garmin
+   * watch app, Apple Watch, iPhone HealthKit) report running steps per
+   * minute, so the setup screen tells the rider to pick the sensor.
    *
    * While false, WorkoutSetupScreen (the only place a workout's activity is
    * chosen) forces 'running' for everything it creates: single workouts,
    * interval workouts and presets. History only reopens read-only summaries,
    * so it can't start one either.
    */
-  cycling: false,
+  cycling: true,
 
   /**
    * How Apple Music is quietened while a voice nudge speaks.
@@ -49,4 +50,31 @@ export const FEATURES = {
    * build for App Review. Settings shows "Tester build" when it's on.
    */
   spotify: process.env.EXPO_PUBLIC_ENABLE_SPOTIFY === '1',
+
+  /**
+   * The optional mood check-in ("How do you feel?" before and after a
+   * session; 2.0 Move Your Way, direction 6.7). OFF in every release
+   * config. Even when a development build turns it on with
+   *   EXPO_PUBLIC_ENABLE_MOOD=1
+   * it stays off until the person switches it on in Settings, where the
+   * support line and the 988 link are shown. Do not ship it on without a
+   * review of the wording by a qualified professional.
+   */
+  moodCheckIn: typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_ENABLE_MOOD === '1',
+
+  /**
+   * iCloud run sync (src/sync/runSync.ts): each finished run's summary,
+   * plus a one-time backfill of past runs, goes to the runner's private
+   * CloudKit database for adagiorunning.com's "My runs" page.
+   *
+   * OFF until App Review confirms it's fine under guideline 5.1.3(ii)
+   * ("may not store personal health information in iCloud"): the cadence
+   * fields come from HealthKit step counts on iPhone and Apple Watch runs.
+   * While off, the app makes no CloudKit calls at all.
+   *
+   * Test builds: put EXPO_PUBLIC_ENABLE_ICLOUD_SYNC=1 in mobile/.env.local
+   * before building. To ship it, change this line to `true` (release
+   * builds shouldn't rely on .env.local).
+   */
+  icloudSync: process.env.EXPO_PUBLIC_ENABLE_ICLOUD_SYNC === '1',
 } as const;

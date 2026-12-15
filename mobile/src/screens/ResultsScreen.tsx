@@ -3,6 +3,7 @@ import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator, Image }
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { colors } from '../theme/colors';
+import { primaryButton, primaryButtonText } from '../theme/design';
 import { fetchPlaylistTracks, matchTracks, MatchedTrack } from '../api/client';
 import * as AppleMusic from '../../modules/apple-music';
 import { useAuth } from '../auth/AuthContext';
@@ -16,7 +17,7 @@ const TIER_LABEL: Record<MatchedTrack['matchTier'], string> = {
 };
 
 export default function ResultsScreen({ route, navigation }: Props) {
-  const { playlistId, playlistName, musicSource, cadence, tolerance, unit, paceUnit, targetPaceSeconds } = route.params;
+  const { playlistId, playlistName, musicSource, cadence, tolerance, unit, paceUnit, targetPaceSeconds, preset } = route.params;
   const { accessToken } = useAuth();
   const [matches, setMatches] = useState<MatchedTrack[]>([]);
   const [usedTolerance, setUsedTolerance] = useState(tolerance);
@@ -75,7 +76,7 @@ export default function ResultsScreen({ route, navigation }: Props) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.header}>
+      <Text accessibilityRole="header" style={styles.header}>
         {matches.length} match{matches.length === 1 ? '' : 'es'} at {cadence} {unit} (±{tolerance})
       </Text>
       {wasWidened && (
@@ -123,6 +124,7 @@ export default function ResultsScreen({ route, navigation }: Props) {
                     targetCadence: cadence,
                     paceUnit,
                     targetPaceSeconds,
+                    preset,
                   })
                 }
               >
@@ -169,6 +171,6 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   footer: { padding: 20, borderTopWidth: 1, borderTopColor: colors.border },
-  startButton: { backgroundColor: colors.primary, paddingVertical: 16, borderRadius: 12, alignItems: 'center' },
-  startButtonText: { color: colors.primaryText, fontSize: 16, fontWeight: '600' },
+  startButton: { ...primaryButton },
+  startButtonText: { ...primaryButtonText },
 });

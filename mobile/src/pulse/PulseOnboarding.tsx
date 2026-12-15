@@ -106,7 +106,8 @@ export default function PulseOnboarding({ visible, onClose }: { visible: boolean
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
-      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      {/* Two-finger Z (VoiceOver's "escape") closes the walkthrough. */}
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']} onAccessibilityEscape={close}>
         <View style={styles.header}>
           <Text style={styles.progress} accessibilityLabel={`Step ${stepIndex + 1} of ${STEPS.length}`}>
             {stepIndex + 1} / {STEPS.length}
@@ -120,7 +121,7 @@ export default function PulseOnboarding({ visible, onClose }: { visible: boolean
           {step === 'intro' && (
             <>
               <Ionicons name="pulse" size={64} color={colors.text} style={styles.heroIcon} />
-              <Text style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>Pulse Mode</Text>
+              <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>Pulse Mode</Text>
               <Text style={styles.body}>
                 Feel your cadence instead of hearing it. Your watch vibrates when you should speed up or slow down,
                 and the screen changes colour. No sound needed, with or without music.
@@ -137,7 +138,7 @@ export default function PulseOnboarding({ visible, onClose }: { visible: boolean
 
           {step === 'cues' && (
             <>
-              <Text style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>The cues</Text>
+              <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>The cues</Text>
               <Text style={styles.body}>Tap “Feel it” to try each one.</Text>
               {(['faster', 'slower', 'onTarget', 'segment'] as PatternKey[]).map((key) => (
                 <PatternRow key={key} device={device} patternKey={key} onFeel={() => feel(key)} />
@@ -152,7 +153,7 @@ export default function PulseOnboarding({ visible, onClose }: { visible: boolean
 
           {step === 'colours' && (
             <>
-              <Text style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>The screen</Text>
+              <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>The screen</Text>
               <Text style={styles.body}>
                 The phone and watch screens change colour when your cadence moves out of range, and each colour
                 always comes with an arrow and a word.
@@ -174,7 +175,7 @@ export default function PulseOnboarding({ visible, onClose }: { visible: boolean
 
           {step === 'metronome' && (
             <>
-              <Text style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>Metronome (optional)</Text>
+              <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>Metronome (optional)</Text>
               <Text style={styles.body}>
                 A steady beat at your target cadence, on every other step (one foot) unless you choose every step.
               </Text>
@@ -318,7 +319,7 @@ function Practice({ device, onFeel }: { device: PulseDevice; onFeel: (key: Patte
 
   return (
     <>
-      <Text style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>Practice</Text>
+      <Text accessibilityRole="header" style={styles.title} maxFontSizeMultiplier={TITLE_MAX_SCALE}>Practice</Text>
       <Text style={styles.body}>Feel a random cue, then pick what it meant. You can skip this.</Text>
       <Pressable accessibilityRole="button" style={[styles.navButton, styles.navPrimary, styles.practiceButton]} onPress={next}>
         <Text style={styles.navText}>{answer ? 'Feel another' : 'Feel a cue'}</Text>

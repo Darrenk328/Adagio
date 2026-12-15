@@ -9,14 +9,14 @@ Pod::Spec.new do |s|
   s.homepage       = 'https://github.com/Darrenk328/Adagio-Darren'
   s.license        = 'MIT'
   s.author         = 'Adagio'
-  # MusicKit itself needs iOS 15+, but this MUST stay at or below
-  # Adagio's actual deployment target (13.4, ios/Adagio.xcodeproj's
+  # MusicKit needs iOS 15+ (Adagio's minimum since 1.2). This MUST stay at or below
+  # Adagio's actual deployment target (15.0, ios/Adagio.xcodeproj's
   # IPHONEOS_DEPLOYMENT_TARGET) the same way garmin-cadence's podspec
   # does — set higher than that and CocoaPods silently drops the whole
   # pod from the build ("doesn't support iOS platform", no hard error).
-  # AppleMusicModule.swift guards every MusicKit call with
-  # `#available(iOS 15.0, *)` itself instead.
-  s.platforms      = { :ios => '13.4' }
+  # AppleMusicModule.swift guards the iOS 16-only MusicKit calls with
+  # `#available(iOS 16.0, *)` itself.
+  s.platforms      = { :ios => '15.0' }
   s.source         = { :git => 'https://github.com/Darrenk328/Adagio-Darren' }
   s.static_framework = true
 

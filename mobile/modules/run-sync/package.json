@@ -1,0 +1,7 @@
+{
+  "name": "run-sync",
+  "version": "0.1.0",
+  "description": "Local Expo module: saves a finished run's summary to the runner's private iCloud (CloudKit)",
+  "main": "index.ts",
+  "license": "MIT"
+}
